@@ -26,11 +26,12 @@ test('AC-GOV-COMPLIANCE-01: governance files present', () => {
 });
 
 test('the community and agent files are present and filled in', () => {
-  for (const f of ['GOVERNANCE.md', 'SUPPORT.md', 'CITATION.cff', 'AGENTS.md', '.pre-commit-config.yaml', '.devcontainer/devcontainer.json']) {
+  for (const f of ['GOVERNANCE.md', 'SUPPORT.md', 'CITATION.cff', 'AGENTS.md', '.compliance.yml', 'REUSE.toml', '.pre-commit-config.yaml', '.devcontainer/devcontainer.json']) {
     assert.ok(existsSync(join(ROOT, f)), 'missing ' + f);
     assert.ok(read(f).trim().length > 100, f + ' is a stub');
   }
   assert.match(read('CLAUDE.md'), /^@AGENTS\.md$/m, 'CLAUDE.md must import AGENTS.md, not keep a second copy');
+  assert.match(read('GEMINI.md'), /^@AGENTS\.md$/m, 'GEMINI.md must import AGENTS.md, not keep a second copy');
   assert.match(read('CITATION.cff'), /^cff-version: 1\.2\.0$/m);
 });
 
