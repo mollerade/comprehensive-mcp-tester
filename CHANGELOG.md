@@ -6,6 +6,8 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 ## [Unreleased]
 
+## [0.0.2] - 2026-12-11
+
 ### Added
 
 - `.compliance.yml`, `GEMINI.md` (importing `AGENTS.md`), and `REUSE.toml` (configured for `PolyForm-Noncommercial-1.0.0`) to align repository governance and compliance metadata with `sebastienrousseau/standards`.
@@ -89,7 +91,8 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 - First release: one codebase served as a Cloudflare Worker and a local Node server, with the MCP proxy core, the single-file UI, diagnostics and the health monitor.
 
-[Unreleased]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.1...HEAD
+[Unreleased]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.2...HEAD
+[0.0.2]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.1...v0.0.2
 [0.0.1]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/73359a7...v0.0.1
 [0.10.0]: https://github.com/mollerade/comprehensive-mcp-tester/commit/73359a7
 [0.9.0]: https://github.com/mollerade/comprehensive-mcp-tester/commit/f15ce72
