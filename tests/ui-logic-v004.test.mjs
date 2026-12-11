@@ -63,9 +63,7 @@ describe('v0.0.4 hardening', () => {
 
   test('no Google Fonts in assembled HTML or CSP', () => {
     const html = assembleHtml();
-    assert.equal(html.includes('fonts.googleapis.com'), false);
-    assert.equal(html.includes('fonts.gstatic.com'), false);
-    assert.equal(CONTENT_SECURITY_POLICY.includes('fonts.googleapis.com'), false);
-    assert.equal(CONTENT_SECURITY_POLICY.includes('fonts.gstatic.com'), false);
+    assert.doesNotMatch(html, /fonts\.g(?:oogleapis|static)\.com/);
+    assert.doesNotMatch(CONTENT_SECURITY_POLICY, /https?:\/\//);
   });
 });

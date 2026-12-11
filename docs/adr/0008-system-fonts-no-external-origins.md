@@ -4,7 +4,7 @@
 
 ## Context
 
-`src/ui/styles.css` previously imported DM Sans and Source Code Pro from `fonts.googleapis.com` and `fonts.gstatic.com`. Every page load contacted Google, failed offline or behind corporate firewalls, and forced the Content-Security-Policy ([`src/core/security-headers.js`](../../src/core/security-headers.js)) to allow external origins.
+`src/ui/styles.css` previously imported DM Sans and Source Code Pro from `fonts.googleapis.com` and `fonts.gstatic.com`. Every page load contacted Google, failed offline or behind corporate firewalls, and forced the Content-Security-Policy (`src/core/security-headers.js`) to allow external origins.
 
 ## Decision
 
