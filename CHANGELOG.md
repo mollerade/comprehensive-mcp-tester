@@ -6,11 +6,8 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 ## [Unreleased]
 
-## [0.0.2] - 2026-12-11
-
 ### Added
 
-- `.compliance.yml`, `GEMINI.md` (importing `AGENTS.md`), and `REUSE.toml` (configured for `PolyForm-Noncommercial-1.0.0`) to align repository governance and compliance metadata with `sebastienrousseau/standards`.
 - Protocol version picker (`Auto`, `2026-07-28`, `2025-11-25`) next to Connect, with Log entries explaining the negotiation path taken ([#95](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/95)).
 - Diagnostics `ping` probe option ([#92](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/92)).
 - Output schema validation (`structuredContent` against `outputSchema`) and expired access token warnings ([#93](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/93)).
@@ -25,8 +22,17 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 ### Fixed
 
-- Updated `tools/lint` dependencies (`cross-spawn`, `eslint`, `eslint-plugin-sonarjs`) to resolve Dependabot alert #4 and `npm audit` findings in `tools/lint` (supersedes PR #124).
 - Tool results with `isError: true` render as errors, `handleConnect` catches synchronous/async `negotiate()` errors, `pickVersion` validates date strings, and `parseQuery` tolerates malformed `%` escapes ([#93](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/93)).
+
+## [0.0.2] - 2026-12-11
+
+### Added
+
+- `.compliance.yml`, `GEMINI.md` (importing `AGENTS.md`), and `REUSE.toml` (configured for `PolyForm-Noncommercial-1.0.0`) to align repository governance and compliance metadata with `sebastienrousseau/standards`.
+
+### Fixed
+
+- Updated `tools/lint` dependencies (`cross-spawn`, `eslint`, `eslint-plugin-sonarjs`) to resolve Dependabot alert #4 and `npm audit` findings in `tools/lint` (supersedes PR #124).
 
 ## [0.0.1] - 2026-10-02
 
