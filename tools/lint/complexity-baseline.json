@@ -22,7 +22,7 @@
   "src/ui/js/diagnostics.js": {
     "complexity": {
       "computeStats": 16,
-      "exportReport": 14,
+      "exportReport": 13,
       "renderLatencyChart": 24,
       "showProbeTip": 14
     },

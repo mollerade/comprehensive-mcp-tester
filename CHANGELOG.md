@@ -6,6 +6,13 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 ## [Unreleased]
 
+### Changed
+
+- Replaced Google Fonts `@import` in `src/ui/styles.css` with system font stacks and removed external font/style origins from `CONTENT_SECURITY_POLICY` ([ADR 0008](docs/adr/0008-system-fonts-no-external-origins.md), [#71](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/71)).
+- Shared `baseHeaders()` in `src/core/security-headers.js` across both Node and Worker hosts (`nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Cache-Control: no-store`) ([#96](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/96)).
+- Isolated OAuth pop-ups (`popup.opener = null`) with `BroadcastChannel` hand-back, escaped `'` in `esc()`, guarded `null` property schemas, stripped URL query/userinfo from diagnostic exports, and collapsed newlines in `mdCell` ([#96](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/96)).
+- Removed unpinned `npx` calls from `package.json` and `Makefile`, added `persist-credentials: false` to all workflow checkouts, and added `npm audit --prefix tools/lint` to CI ([#97](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/97)).
+
 ## [0.0.3] - 2026-12-11
 
 ### Added

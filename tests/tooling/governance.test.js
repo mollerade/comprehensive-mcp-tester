@@ -55,3 +55,25 @@ test('AC-GOV-COMPLIANCE-02: license is declared once chosen', () => {
   assert.ok(read('README.md').includes('](LICENSE)'), 'README does not link LICENSE');
   assert.match(read('README.md'), /^Required Notice: Copyright /m, 'README has no Required Notice line (PolyForm, Notices)');
 });
+
+test('AC-SEC-SUPPLY-01: No unpinned npx', () => {
+  const pkg = JSON.parse(read('package.json'));
+  for (const [name, script] of Object.entries(pkg.scripts || {})) {
+    assert.equal(/\bnpx\b/.test(script), false, 'package.json script "' + name + '" uses npx: ' + script);
+  }
+  const mk = read('Makefile');
+  assert.equal(/\bnpx\b/.test(mk), false, 'Makefile uses npx');
+});
+
+test('AC-SEC-SUPPLY-02: Checkouts drop credentials', () => {
+  const dir = join(ROOT, '.github', 'workflows');
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.yml'))) {
+    const text = readFileSync(join(dir, f), 'utf8');
+    const blocks = text.split(/^\s*-?\s*uses:\s*actions\/checkout@/gm).slice(1);
+    assert.ok(blocks.length > 0, f + ' has no checkout step');
+    for (const b of blocks) {
+      const step = b.split(/^\s*-?\s*(?:uses|run|name):/m)[0];
+      assert.match(step, /persist-credentials:\s*false/, f + ' checkout missing persist-credentials: false');
+    }
+  }
+});

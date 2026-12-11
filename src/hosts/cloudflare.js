@@ -21,7 +21,7 @@
 import { proxyMcp } from '../core/proxy.js';
 import { parseConfig } from '../core/config.js';
 import { clientMetadataDocument, CLIENT_METADATA_PATH, CALLBACK_PATH } from '../core/oauth-client.js';
-import { CONTENT_SECURITY_POLICY } from '../core/security-headers.js';
+import { CONTENT_SECURITY_POLICY, baseHeaders } from '../core/security-headers.js';
 
 /* global HTML */
 
@@ -38,7 +38,7 @@ async function route(request, env) {
   var url = new URL(request.url);
 
   if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '' || url.pathname === CALLBACK_PATH)) {
-    return new Response(HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': CONTENT_SECURITY_POLICY } });
+    return new Response(HTML, { headers: baseHeaders({ 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': CONTENT_SECURITY_POLICY }) });
   }
 
   if (request.method === 'GET' && url.pathname === CLIENT_METADATA_PATH) {
@@ -48,9 +48,9 @@ async function route(request, env) {
   if (request.method === 'POST' && url.pathname === '/proxy') return serveProxy(request, url, env);
 
   // No CORS grants: preflights from other origins get no Access-Control headers and fail
-  if (request.method === 'OPTIONS') return new Response(null, { status: 204 });
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: baseHeaders() });
 
-  return new Response('Not found', { status: 404 });
+  return new Response('Not found', { status: 404, headers: baseHeaders({ 'Content-Type': 'text/plain' }) });
 }
 
 var warned = false;
@@ -95,6 +95,6 @@ async function serveProxy(request, url, env) {
 export function cfJson(status, body) {
   return new Response(JSON.stringify(body), {
     status: status,
-    headers: { 'Content-Type': 'application/json' },
+    headers: baseHeaders({ 'Content-Type': 'application/json' }),
   });
 }

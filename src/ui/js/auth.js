@@ -363,6 +363,7 @@ function startSignIn() {
         var scopeNote = d.scope ? ' (scope "' + d.scope + '")' : ' (no scope)';
         if (popup) {
           traceStep('Authorization request', 'info', 'Sign in in the pop-up window' + scopeNote, { url: ep });
+          popup.opener = null;
           popup.location.href = target;
           return;
         }
@@ -520,8 +521,7 @@ function askForSecretAgain() {
 function finishOAuthPopup() {
   var search = location.search, msg;
   try { history.replaceState(null, '', location.pathname); } catch(e) {}   // keep the code out of history
-  if (window.opener && !window.opener.closed) {
-    window.opener.postMessage({ type: 'mcp-tester-oauth', search: search }, location.origin);
+  if (sendPopupResult(search)) {
     msg = 'Sign-in finished. You can close this window.';
     setTimeout(function() { window.close(); }, 100);
   } else {

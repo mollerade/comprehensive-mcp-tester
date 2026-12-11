@@ -118,6 +118,10 @@ function renderDetail(type, item, idx) {
   return renderPromptDetail(item, idx);
 }
 
+function propSchema(v) {
+  return v && typeof v === 'object' ? v : {};
+}
+
 /* ── Tool detail: Form / JSON editor with suggested request ── */
 function renderToolDetail(tool, idx) {
   var key = 'tool-' + idx;
@@ -139,7 +143,7 @@ function renderToolDetail(tool, idx) {
   html += '<div id="form-' + key + '"' + (d.mode === 'json' ? ' hidden' : '') + '>';
   if (keys.length) {
     for (var j = 0; j < keys.length; j++) {
-      var n = keys[j], p = props[n], pt = p.type || 'string', isObj = pt === 'object' || pt === 'array';
+      var n = keys[j], p = propSchema(props[n]), pt = p.type || 'string', isObj = pt === 'object' || pt === 'array';
       var reqd = req.indexOf(n) !== -1;
       html += '<div class="param-row"><div class="param-name">' + esc(n);
       html += '<span class="param-type">' + esc(String(pt)) + '</span>';
