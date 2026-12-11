@@ -6,6 +6,14 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 ## [Unreleased]
 
+### Added
+
+- `.compliance.yml`, `GEMINI.md` (importing `AGENTS.md`), and `REUSE.toml` (configured for `PolyForm-Noncommercial-1.0.0`) to align repository governance and compliance metadata with `sebastienrousseau/standards`.
+
+### Fixed
+
+- Updated `tools/lint` dependencies (`cross-spawn`, `eslint`, `eslint-plugin-sonarjs`) to resolve Dependabot alert #4 and `npm audit` findings in `tools/lint` (supersedes PR #124).
+
 ## [0.0.1] - 2026-10-02
 
 ### Added
