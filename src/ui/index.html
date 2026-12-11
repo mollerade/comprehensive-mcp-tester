@@ -33,6 +33,11 @@
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 2.5h8a1 1 0 0 1 1 1v10l-5-3-5 3v-10a1 1 0 0 1 1-1z" id="saveBtnPath"/></svg>
       </button>
     </div>
+    <select id="versionSelect" aria-label="Protocol version" title="Protocol version: Auto tries 2026-07-28 and falls back to 2025-11-25" onchange="persistCurrent()">
+      <option value="auto">Auto</option>
+      <option value="2026-07-28">2026-07-28</option>
+      <option value="2025-11-25">2025-11-25</option>
+    </select>
     <button class="btn btn-primary" id="connectBtn" onclick="handleConnect()">Connect</button>
     <div class="status-pill disconnected" id="statusPill">
       <span class="dot"></span>

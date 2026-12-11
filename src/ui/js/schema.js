@@ -52,6 +52,37 @@ function suggestArgs(schema) {
   return out;
 }
 
+function checkOutputType(val, type) {
+  if (!type) return true;
+  if (type === 'array') return Array.isArray(val);
+  if (type === 'integer') return typeof val === 'number' && val % 1 === 0;
+  if (type === 'null') return val === null;
+  if (type === 'object') return !!val && typeof val === 'object' && !Array.isArray(val);
+  return typeof val === type;
+}
+
+function checkOutputProperties(val, schema, path) {
+  var errs = [];
+  var req = schema.required || [];
+  for (var i = 0; i < req.length; i++) {
+    if (!Object.prototype.hasOwnProperty.call(val, req[i])) errs.push((path ? path + '.' : '') + req[i] + ': missing required property');
+  }
+  var props = schema.properties || {};
+  for (var k in props) {
+    if (!Object.prototype.hasOwnProperty.call(props, k) || !Object.prototype.hasOwnProperty.call(val, k)) continue;
+    errs = errs.concat(checkOutputSchema(val[k], props[k], (path ? path + '.' : '') + k));
+  }
+  return errs;
+}
+
+function checkOutputSchema(val, schema, path) {
+  if (!schema || typeof schema !== 'object') return [];
+  var at = path || 'structuredContent';
+  if (schema.type && !checkOutputType(val, schema.type)) return [at + ': expected ' + schema.type];
+  if (!val || typeof val !== 'object' || Array.isArray(val)) return [];
+  return checkOutputProperties(val, schema, path);
+}
+
 /* ── Drafts: per-item editing state that survives re-renders ── */
 function getDraft(key) {
   if (!state.drafts[key]) state.drafts[key] = { mode: 'form', formVals: null, jsonText: null, jsonDirty: false, lastReq: null, lastRes: undefined, lastMeta: null };

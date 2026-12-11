@@ -9,10 +9,22 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 ### Added
 
 - `.compliance.yml`, `GEMINI.md` (importing `AGENTS.md`), and `REUSE.toml` (configured for `PolyForm-Noncommercial-1.0.0`) to align repository governance and compliance metadata with `sebastienrousseau/standards`.
+- Protocol version picker (`Auto`, `2026-07-28`, `2025-11-25`) next to Connect, with Log entries explaining the negotiation path taken ([#95](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/95)).
+- Diagnostics `ping` probe option ([#92](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/92)).
+- Output schema validation (`structuredContent` against `outputSchema`) and expired access token warnings ([#93](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/93)).
+
+### Changed
+
+- Spec-compliant SSE parser (`parseSSE`, supporting CR/LF/CRLF, optional space after `data:`, comments, and multi-line `data:`) and JSON-RPC `id` matching (`pickSSEResponse`), logging extra notifications/messages ([#89](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/89)).
+- Paginated `tools/list`, `resources/list`, and `prompts/list` via `nextCursor` (up to 50 pages), gated on advertised server capabilities ([#90](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/90)).
+- Legacy session handling per 2025-11-25: probes never overwrite `state.sessionId`, HTTP 404 on a live session re-initialises and retries once, and Disconnect sends `DELETE` with `mcp-session-id` ([#91](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/91)).
+- Non-overlapping Diagnostics monitor (`setTimeout` after each probe settles) and stable control bar (`#diagBody` updates only) ([#92](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/92)).
+- Log renders headers only and expands bodies on demand, inserts new entries incrementally, and keeps full bodies for the newest 50 entries with a 64 KB preview for older entries ([#94](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/94)).
 
 ### Fixed
 
 - Updated `tools/lint` dependencies (`cross-spawn`, `eslint`, `eslint-plugin-sonarjs`) to resolve Dependabot alert #4 and `npm audit` findings in `tools/lint` (supersedes PR #124).
+- Tool results with `isError: true` render as errors, `handleConnect` catches synchronous/async `negotiate()` errors, `pickVersion` validates date strings, and `parseQuery` tolerates malformed `%` escapes ([#93](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/93)).
 
 ## [0.0.1] - 2026-10-02
 

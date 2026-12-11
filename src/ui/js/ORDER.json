@@ -3,6 +3,7 @@
   "theme.js",
   "storage.js",
   "util.js",
+  "sse.js",
   "transport.js",
   "auth.js",
   "schema.js",

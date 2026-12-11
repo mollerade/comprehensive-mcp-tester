@@ -1,4 +1,14 @@
 /* ── Toasts & clipboard ── */
+function safeDecodeParam(s) {
+  try { return decodeURIComponent(s); } catch(e) { return s; }
+}
+function oauthBearerHeader() {
+  if (auth.token.expires_at && Date.now() >= auth.token.expires_at && !auth.expiredWarned) {
+    auth.expiredWarned = true;
+    showToast('Access token expired — sign in again from Auth', 'err');
+  }
+  return 'Bearer ' + auth.token.access_token;
+}
 function showToast(msg, kind) {
   var wrap = document.getElementById('toastWrap');
   var el = document.createElement('div');
