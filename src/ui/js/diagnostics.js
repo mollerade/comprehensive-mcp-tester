@@ -86,51 +86,71 @@ function onIntervalChange() {
   var v = parseInt(document.getElementById('monInterval').value, 10) || 0;
   diag.intervalMs = v;
   if (diag.running) { stopMonitor(); if (v) startMonitor(); }
-  renderTab();
+  updateMonitorBtn();
 }
 function onSlowChange() {
   var v = parseInt(document.getElementById('slowInput').value, 10);
   diag.slowMs = (isNaN(v) || v < 1) ? 2000 : v;
-  renderTab();
+  var body = document.getElementById('diagBody');
+  if (body) body.innerHTML = renderDiagBody(computeStats());
 }
 function toggleMonitor() {
   if (diag.running) stopMonitor(); else startMonitor();
-  renderTab();
+  updateMonitorBtn();
+}
+function scheduleNextProbe(runId) {
+  if (!diag.running || runId !== diag.monitorRunId) return;
+  diag.monitorTimer = setTimeout(function() { runMonitorCycle(runId); }, diag.intervalMs);
+}
+function runMonitorCycle(runId) {
+  if (!diag.running || runId !== diag.monitorRunId) return;
+  doProbe().then(function() { scheduleNextProbe(runId); }, function() { scheduleNextProbe(runId); });
 }
 function startMonitor() {
   var url = document.getElementById('urlInput').value.trim();
   if (!url) { showToast('Enter a server URL first', 'err'); return; }
-  state.serverUrl = url;
+  if (!state.connected) state.serverUrl = url;
   var iv = parseInt(document.getElementById('monInterval').value, 10) || 0;
   if (!iv) { showToast('Pick a probe interval first', 'err'); return; }
   diag.intervalMs = iv;
   diag.running = true;
   diag.startedAt = Date.now();
-  doProbe();
-  diag.monitorTimer = setInterval(doProbe, iv);
+  diag.monitorRunId = (diag.monitorRunId || 0) + 1;
   updateLiveDot();
+  runMonitorCycle(diag.monitorRunId);
 }
 function stopMonitor() {
   diag.running = false;
-  if (diag.monitorTimer) { clearInterval(diag.monitorTimer); diag.monitorTimer = null; }
+  diag.monitorRunId = (diag.monitorRunId || 0) + 1;
+  if (diag.monitorTimer) { clearTimeout(diag.monitorTimer); diag.monitorTimer = null; }
   updateLiveDot();
 }
 function updateLiveDot() {
   document.getElementById('liveDot').innerHTML = diag.running ? '<span class="live-dot"></span>' : '';
 }
+function updateMonitorBtn() {
+  var btn = document.getElementById('monToggleBtn');
+  if (!btn) return;
+  btn.className = 'btn ' + (diag.running ? 'btn-stop' : 'btn-primary') + ' btn-sm';
+  btn.textContent = diag.running ? 'Stop monitor' : 'Start monitor';
+}
 function doProbe() {
+  if (diag.probeInFlight) return Promise.resolve();
   var sel = document.getElementById('probeMethod');
   var mode = sel ? sel.value : 'auto';
   if (sel) diag.probeMethod = mode;
-  var method;
-  if (mode === 'auto') method = state.connected ? 'tools/list' : 'initialize';
-  else method = mode;
-
-  var params = {};
-  if (method === 'initialize') {
-    params = { protocolVersion: LEGACY_VERSION, capabilities: {}, clientInfo: { name: 'MCP Tester probe', version: CLIENT_INFO.version } };
-  }
-  rpc(method, params, 'probe');
+  var method = mode === 'auto' ? (state.connected ? 'tools/list' : 'initialize') : mode;
+  var params = method === 'initialize'
+    ? { protocolVersion: LEGACY_VERSION, capabilities: {}, clientInfo: { name: 'MCP Tester probe', version: CLIENT_INFO.version } }
+    : {};
+  diag.probeInFlight = true;
+  return rpc(method, params, 'probe').then(function(r) {
+    diag.probeInFlight = false;
+    return r;
+  }, function(e) {
+    diag.probeInFlight = false;
+    throw e;
+  });
 }
 
 function resetDiag() {
@@ -139,40 +159,43 @@ function resetDiag() {
   renderTab();
 }
 
-/* ── Diagnostics rendering ── */
-function renderDiagnostics() {
-  var s = computeStats();
-  var h = '';
+function updateDiagnosticsTab(ct) {
+  var body = document.getElementById('diagBody');
+  if (body) {
+    body.innerHTML = renderDiagBody(computeStats());
+    updateMonitorBtn();
+    return;
+  }
+  ct.innerHTML = renderDiagnostics();
+}
 
-  h += '<div class="monitor-bar">';
-  h += '<div class="control-group">Probe every';
-  h += '<select id="monInterval" onchange="onIntervalChange()">';
+function renderMonitorBar() {
+  var h = '<div class="monitor-bar">';
+  h += '<div class="control-group">Probe every<select id="monInterval" onchange="onIntervalChange()">';
   var opts = [[0,'Off'],[5000,'5s'],[10000,'10s'],[30000,'30s'],[60000,'60s'],[300000,'5m']];
   for (var i = 0; i < opts.length; i++) {
     h += '<option value="' + opts[i][0] + '"' + (diag.intervalMs === opts[i][0] ? ' selected' : '') + '>' + opts[i][1] + '</option>';
   }
   h += '</select></div>';
   h += '<div class="control-group">Method<select id="probeMethod">';
-  var pm = [['auto','Auto'],['server/discover','server/discover'],['initialize','initialize'],['tools/list','tools/list']];
+  var pm = [['auto','Auto'],['server/discover','server/discover'],['initialize','initialize'],['tools/list','tools/list'],['ping','ping']];
   for (var j = 0; j < pm.length; j++) {
     h += '<option value="' + pm[j][0] + '"' + (diag.probeMethod === pm[j][0] ? ' selected' : '') + '>' + pm[j][1] + '</option>';
   }
   h += '</select></div>';
-  h += '<div class="control-group">Slow above<input type="number" id="slowInput" value="' + diag.slowMs + '" min="1" step="100" onchange="onSlowChange()"></div>';
-  h += '<button class="btn ' + (diag.running ? 'btn-stop' : 'btn-primary') + ' btn-sm" onclick="toggleMonitor()">' + (diag.running ? 'Stop monitor' : 'Start monitor') + '</button>';
+  h += '<div class="control-group">Slow above<input type="number" id="slowInput" value="' + diag.slowMs + '" min="1" step="100" oninput="onSlowChange()" onchange="onSlowChange()"></div>';
+  h += '<button id="monToggleBtn" class="btn ' + (diag.running ? 'btn-stop' : 'btn-primary') + ' btn-sm" onclick="toggleMonitor()">' + (diag.running ? 'Stop monitor' : 'Start monitor') + '</button>';
   h += '<div class="control-group" style="margin-left:auto">';
   h += '<button class="btn btn-ghost btn-sm" onclick="doProbe()">Probe now</button>';
   h += '<button class="btn btn-ghost btn-sm" onclick="exportReport()">Export report</button>';
   h += '<button class="btn btn-ghost btn-sm" onclick="resetDiag()">Reset</button>';
   h += '</div></div>';
+  return h;
+}
 
-  if (!s.total) {
-    h += '<div class="empty-state">No samples yet \u2014 start the monitor, or just use the Tools tab and every call is recorded here</div>';
-    return h;
-  }
-
+function renderDiagKpis(s) {
   var upClass = s.uptime >= 99 ? 'st-ok' : s.uptime >= 90 ? 'st-slow' : 'st-fail';
-  h += '<div class="diag-section"><div class="kpi-row">';
+  var h = '<div class="diag-section"><div class="kpi-row">';
   h += kpi('Success rate', (s.uptime != null ? s.uptime.toFixed(1) : '\u2014'), '%', s.ok + ' of ' + s.total + ' samples', upClass);
   h += kpi('Median latency', fmtMs(s.p50), '', 'p95 ' + fmtMs(s.p95) + ' \u00b7 p99 ' + fmtMs(s.p99), '');
   h += kpi('Slow responses', String(s.slow), '', 'over ' + fmtMs(diag.slowMs), s.slow ? 'st-slow' : '');
@@ -180,8 +203,11 @@ function renderDiagnostics() {
            s.curStreak ? (s.curStreak + ' in a row right now') : (s.maxStreak ? ('worst run ' + s.maxStreak) : 'no failures'),
            s.fail ? 'st-fail' : '');
   h += '</div></div>';
+  return h;
+}
 
-  h += '<div class="diag-section">';
+function renderDiagStrip(s) {
+  var h = '<div class="diag-section">';
   h += '<div class="diag-title">Probe timeline <span class="sub">oldest to newest, last ' + Math.min(STRIP_MAX, s.total) + ' samples</span></div>';
   h += '<div class="chart-card"><div class="strip-scroll"><div class="strip" id="stripEl">';
   var start = Math.max(0, diag.probes.length - STRIP_MAX);
@@ -191,22 +217,29 @@ function renderDiagnostics() {
          'onmouseenter="showProbeTip(event,' + k + ')" onmouseleave="hideTip()" ' +
          'onclick="showProbeTip(event,' + k + ')"></div>';
   }
-  h += '</div></div>';
-  h += '<div class="legend">';
+  h += '</div></div><div class="legend">';
   h += '<span class="legend-item"><span class="legend-swatch" style="background:var(--st-ok)"></span>OK (under ' + fmtMs(diag.slowMs) + ')</span>';
   h += '<span class="legend-item"><span class="legend-swatch" style="background:var(--st-slow)"></span>Slow</span>';
   h += '<span class="legend-item"><span class="legend-swatch" style="background:var(--st-fail)"></span>Failed</span>';
   h += '</div></div></div>';
-
-  h += '<div class="diag-section">';
-  h += '<div class="diag-title">Response time <span class="sub">successful samples; failures marked on the baseline</span></div>';
-  h += '<div class="chart-card">' + renderLatencyChart(s) + '</div></div>';
-
-  h += '<div class="diag-section">';
-  h += '<div class="diag-title">Failure breakdown</div>';
-  h += '<div class="chart-card">' + renderBreakdown(s) + '</div></div>';
-
   return h;
+}
+
+function renderDiagBody(s) {
+  if (!s.total) {
+    return '<div class="empty-state">No samples yet \u2014 start the monitor, or just use the Tools tab and every call is recorded here</div>';
+  }
+  var h = renderDiagKpis(s) + renderDiagStrip(s);
+  h += '<div class="diag-section"><div class="diag-title">Response time <span class="sub">successful samples; failures marked on the baseline</span></div>';
+  h += '<div class="chart-card">' + renderLatencyChart(s) + '</div></div>';
+  h += '<div class="diag-section"><div class="diag-title">Failure breakdown</div>';
+  h += '<div class="chart-card">' + renderBreakdown(s) + '</div></div>';
+  return h;
+}
+
+/* ── Diagnostics rendering ── */
+function renderDiagnostics() {
+  return renderMonitorBar() + '<div id="diagBody">' + renderDiagBody(computeStats()) + '</div>';
 }
 
 function kpi(label, value, unit, note, cls) {

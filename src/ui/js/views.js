@@ -21,7 +21,7 @@ function switchTab(tab) {
 function renderTab() {
   var ct = document.getElementById('tabContent');
   if (state.activeTab === 'log') { ct.innerHTML = renderLog(); return; }
-  if (state.activeTab === 'diag') { ct.innerHTML = renderDiagnostics(); return; }
+  if (state.activeTab === 'diag') { updateDiagnosticsTab(ct); return; }
   if (!state.connected) {
     ct.innerHTML = '<div class="empty-state"><svg width="36" height="36" viewBox="0 0 40 40" fill="none"><circle cx="20" cy="20" r="18" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 3"/><path d="M14 20h12M20 14v12" stroke="var(--ink)" stroke-width="1.5" stroke-linecap="round"/></svg>Enter a server URL, pick a transport, and connect</div>';
     return;
@@ -321,6 +321,24 @@ function resetSuggestion(key, idx) {
   showToast('Reset to suggested request');
 }
 
+function outputSchemaWarnings(key, lastRes) {
+  if (key.indexOf('tool-') !== 0 || !lastRes || !lastRes.result || lastRes.result.structuredContent === undefined) return '';
+  var tool = state.tools[parseInt(key.slice(5), 10)];
+  if (!tool || !tool.outputSchema) return '';
+  var errs = checkOutputSchema(lastRes.result.structuredContent, tool.outputSchema, '');
+  if (!errs.length) return '';
+  return '<div class="rr-warn">Output schema warning: ' + esc(errs.join('; ')) + '</div>';
+}
+
+function renderResponseBlock(key, d) {
+  if (d.lastRes === undefined) return '';
+  var resErr = d.lastRes && (d.lastRes.error || (d.lastRes.result && d.lastRes.result.isError));
+  var h = outputSchemaWarnings(key, d.lastRes);
+  h += '<div class="rr-block ' + (resErr ? 'rr-err' : 'rr-res') + '">';
+  h += '<div class="rr-head"><span class="rr-tag ' + (resErr ? 'err' : 'res') + '">Response</span><span class="rr-dir">server \u2192 browser</span><button class="copy-btn" onclick="copyFromStore(\'' + key + '\',\'res\')">Copy</button></div>';
+  return h + '<div class="result-box">' + esc(JSON.stringify(d.lastRes, null, 2)) + '</div></div>';
+}
+
 /* ── Request / response panel ── */
 function renderReqRes(key) {
   var d = state.drafts[key];
@@ -335,16 +353,10 @@ function renderReqRes(key) {
   if (m.clientMs != null) h += '<span>' + fmtMs(m.clientMs) + ' round trip</span>';
   if (m.at) h += '<span>' + fmtClock(m.at) + '</span>';
   h += '</div>';
-  var resErr = d.lastRes && d.lastRes.error;
   h += '<div class="rr-block rr-req">';
   h += '<div class="rr-head"><span class="rr-tag req">Request</span><span class="rr-dir">browser \u2192 server</span><button class="copy-btn" onclick="copyFromStore(\'' + key + '\',\'req\')">Copy</button></div>';
   h += '<div class="result-box">' + esc(JSON.stringify(d.lastReq, null, 2)) + '</div></div>';
-  if (d.lastRes !== undefined) {
-    h += '<div class="rr-block ' + (resErr ? 'rr-err' : 'rr-res') + '">';
-    h += '<div class="rr-head"><span class="rr-tag ' + (resErr ? 'err' : 'res') + '">Response</span><span class="rr-dir">server \u2192 browser</span><button class="copy-btn" onclick="copyFromStore(\'' + key + '\',\'res\')">Copy</button></div>';
-    h += '<div class="result-box">' + esc(JSON.stringify(d.lastRes, null, 2)) + '</div></div>';
-  }
-  el.innerHTML = h;
+  el.innerHTML = h + renderResponseBlock(key, d);
 }
 
 /* Shared invoke path: send, store req/res on the draft, render the panel */

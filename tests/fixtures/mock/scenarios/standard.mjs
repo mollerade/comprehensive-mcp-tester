@@ -24,6 +24,57 @@ function holdOpen(res, obj, headers) {
   res.on('close', () => { clearInterval(tick); clearTimeout(stop); });
 }
 
+function serveSseMulti(ctx) {
+  return serveLegacy({
+    ...ctx,
+    reply: (status, obj, headers) => {
+      if (status !== 200 || !obj || ctx.body.method !== 'tools/call') return ctx.reply(status, obj, headers);
+      ctx.res.writeHead(200, { 'Content-Type': 'text/event-stream', ...headers });
+      ctx.res.write('data:' + JSON.stringify({ jsonrpc: '2.0', method: 'notifications/progress', params: { progress: 1, total: 2 } }) + '\r\n\r\n');
+      ctx.res.write('data: ' + JSON.stringify(obj) + '\r\n\r\n');
+      ctx.res.write('data: ' + JSON.stringify({ jsonrpc: '2.0', method: 'notifications/message', params: { level: 'info', data: 'done' } }) + '\r\n\r\n');
+      ctx.res.end();
+    }
+  });
+}
+
+const PAGED_TOOLS_1 = [{ name: 'page1_tool', description: 'First page tool', inputSchema: { type: 'object', properties: {} } }];
+const PAGED_TOOLS_2 = [{ name: 'page2_tool', description: 'Second page tool', inputSchema: { type: 'object', properties: {} } }];
+
+function servePagedTools(ctx) {
+  if (ctx.body.method === 'tools/list') {
+    const cursor = (ctx.body.params || {}).cursor;
+    const result = cursor === 'p2'
+      ? { tools: PAGED_TOOLS_2 }
+      : { tools: PAGED_TOOLS_1, nextCursor: 'p2' };
+    return serveLegacy({ ...ctx, reply: (s, o, h) => ctx.reply(s, o ? { jsonrpc: '2.0', id: ctx.body.id, result } : o, h) });
+  }
+  return serveLegacy(ctx);
+}
+
+function serveNoPrompts(ctx) {
+  if (ctx.body.method === 'initialize') {
+    return serveLegacy({
+      ...ctx,
+      reply: (s, obj, h) => {
+        if (obj && obj.result) obj.result.capabilities = { tools: {}, resources: {} };
+        return ctx.reply(s, obj, h);
+      }
+    });
+  }
+  return serveLegacy(ctx);
+}
+
+function serveSessionLoss(ctx) {
+  const sid = ctx.req.headers['mcp-session-id'];
+  if (ctx.body.method === 'tools/call' && sid && !ctx.sessions.has('recovered')) {
+    ctx.sessions.delete(sid);
+    ctx.sessions.add('recovered');
+    return ctx.reply(404, { error: 'Session not found' });
+  }
+  return serveLegacy(ctx);
+}
+
 export const STANDARD = [
   { name: 'mcp', alias: '/mcp', protocol: 'legacy',
     description: 'Normal legacy server: initialize handshake, session required afterwards',
@@ -40,6 +91,18 @@ export const STANDARD = [
   { name: 'stream', alias: '/stream', protocol: 'legacy',
     description: 'tools/call answers as text/event-stream instead of JSON',
     handler: (ctx) => serveLegacy(ctx, { streamCalls: true }) },
+  { name: 'sse-multi', protocol: 'legacy',
+    description: 'tools/call answers as an SSE stream with a progress notification, the response, then a log message',
+    handler: (ctx) => serveSseMulti(ctx) },
+  { name: 'paged-tools', protocol: 'legacy',
+    description: 'tools/list returns two pages linked by nextCursor',
+    handler: (ctx) => servePagedTools(ctx) },
+  { name: 'no-prompts', protocol: 'legacy',
+    description: 'initialize omits prompts from capabilities',
+    handler: (ctx) => serveNoPrompts(ctx) },
+  { name: 'session-loss', protocol: 'legacy',
+    description: 'drops the first session on tools/call with 404 so the client must re-initialise',
+    handler: (ctx) => serveSessionLoss(ctx) },
   { name: 'hang-call', protocol: 'legacy',
     description: 'Normal, except that tools/call never answers (for cancelling a running call)',
     handler: (ctx) => (ctx.body.method === 'tools/call' ? undefined : serveLegacy(ctx)) },
