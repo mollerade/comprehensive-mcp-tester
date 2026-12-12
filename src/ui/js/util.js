@@ -46,6 +46,24 @@ function proxyRefusalEnvelope(env) {
     diag: { ok: false, errorType: 'proxy', errorDetail: detail, redirects: env.redirects || [] }
   };
 }
+
+function unionScopes(held, needed) {
+  var seen = {}, out = [];
+  var parts = String(held || '').split(/\s+/).concat(String(needed || '').split(/\s+/));
+  for (var i = 0; i < parts.length; i++) {
+    var s = parts[i];
+    if (s && !seen[s]) { seen[s] = true; out.push(s); }
+  }
+  return out.join(' ');
+}
+
+function recordStepUpScope(needed) {
+  var held = (auth.token && auth.token.scope) || auth.scope || '';
+  var combined = unionScopes(held, needed || '');
+  if (combined) auth.scope = combined;
+  auth.stepUpNeeded = true;
+  showToast('The server needs more scope' + (combined ? ': ' + combined : '') + '. Sign in again from Auth to step up.', 'err');
+}
 function sendPopupResult(search) {
   if (window.opener && !window.opener.closed) {
     window.opener.postMessage({ type: 'mcp-tester-oauth', search: search }, location.origin);

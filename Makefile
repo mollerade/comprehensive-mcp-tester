@@ -17,7 +17,7 @@ NPM ?= npm
 MKDOCS ?= mkdocs
 MANUAL_PAGES = README.md LICENSE ROADMAP.md CHANGELOG.md DEVELOPMENT.md CONTRIBUTING.md SECURITY.md CODE_OF_CONDUCT.md GOVERNANCE.md SUPPORT.md
 
-.PHONY: all help deps build test trace readme links versions check lint docs dev start mock clean install uninstall
+.PHONY: all help deps build test trace readme links versions check lint docs dev start mock passmcp clean install uninstall
 
 all: build
 
@@ -34,6 +34,7 @@ help:
 	@echo "make dev        local server that restarts on changes"
 	@echo "make start      local server on http://127.0.0.1:8787"
 	@echo "make mock       mock MCP server on http://127.0.0.1:8788/mcp"
+	@echo "make passmcp    run passmcp against the local mock server (see docs/PASSMCP.md)"
 	@echo "make clean      remove dist/"
 	@echo "make install    install the mcp-tester command (PREFIX=$(PREFIX))"
 	@echo "make uninstall  remove it again"
@@ -77,6 +78,9 @@ start:
 
 mock:
 	@$(NPM) run mock
+
+passmcp:
+	@node scripts/check-passmcp.mjs
 
 # The manual's chapters are the repository's own Markdown files, staged with
 # their paths intact so every relative link between them still resolves.

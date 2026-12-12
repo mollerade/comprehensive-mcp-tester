@@ -141,9 +141,7 @@ function noteAuthChallenge(status, header) {
   var parsed = parseWwwAuthenticate(header) || { scheme: null, params: {} };
   auth.challenge = { status: status, header: header || null, scheme: parsed.scheme, params: parsed.params,
                      server: canonicalResource(state.serverUrl), at: Date.now() };
-  if (status === 403 && parsed.params.error === 'insufficient_scope') {
-    showToast('The server needs more scope' + (parsed.params.scope ? ': ' + parsed.params.scope : '') + '. Sign in again from Auth.', 'err');
-  }
+  if (status === 403 && parsed.params.error === 'insufficient_scope') recordStepUpScope(parsed.params.scope);
   renderAuthBadge();
 }
 
