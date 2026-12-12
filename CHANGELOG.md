@@ -6,6 +6,12 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 ## [Unreleased]
 
+### Added
+
+- Conformance suite mapping (`docs/compliance-mapping.md`) and pure JUnit XML export (`complianceJunit()` in `src/core/compliance/report.js`) ([#105](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/105)).
+- Automatic scope union step-up helper (`unionScopes()`) on HTTP 403 `insufficient_scope` responses in `src/ui/js/auth.js` ([#45](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/45)).
+- External [`passmcp`](https://github.com/sebastienrousseau/passmcp) integration guide (`docs/PASSMCP.md`), `scripts/check-passmcp.mjs`, and `make passmcp` target with zero runtime JS dependencies added ([#132](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/132)).
+
 ## [0.0.6] - 2026-12-12
 
 ### Added

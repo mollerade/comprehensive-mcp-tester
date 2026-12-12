@@ -11,7 +11,7 @@
       "registerClient": 12
     },
     "max-lines": {
-      "(file)": 551
+      "(file)": 549
     }
   },
   "src/ui/js/diagnostics.js": {

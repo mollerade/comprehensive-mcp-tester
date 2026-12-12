@@ -243,8 +243,19 @@ function acceptsBoth(req) {
   return accept.includes('application/json') && accept.includes('text/event-stream');
 }
 
-/** Everything after routing: Accept check, JSON parse, record the call, run the scenario */
+function originAllowed(originHeader) {
+  if (!originHeader) return true;
+  try {
+    const h = new URL(originHeader).hostname;
+    return h === '127.0.0.1' || h === 'localhost' || h === '::1' || h === '[::1]';
+  } catch { return false; }
+}
+
+/** Everything after routing: Origin check, Accept check, JSON parse, record the call, run the scenario */
 async function serveMcp(state, req, res, path, raw, scenario) {
+  if (!originAllowed(req.headers.origin)) {
+    return reply(res, 403, { error: 'Forbidden: foreign Origin rejected' });
+  }
   if (req.method === 'DELETE') {
     const sid = req.headers['mcp-session-id'];
     if (sid) state.sessions.delete(sid);

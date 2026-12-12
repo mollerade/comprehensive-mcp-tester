@@ -13,13 +13,15 @@ export const TOOLS = [
   {
     name: 'list_account_information_apis',
     description: 'List account information API specifications',
+    annotations: { readOnlyHint: true },
+    outputSchema: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'] },
     inputSchema: {
       type: 'object',
       required: ['category'],
       properties: {
         category: { type: 'string', description: 'The API category to list.', 'x-mcp-header': 'Category' },
         api: { type: 'string', description: 'Optional stable API key filter.' },
-        mode: { type: 'string', enum: ['summary', 'full'] },
+        mode: { type: 'string', enum: ['summary', 'full'], description: 'Detail level to return.' },
         limit: { type: 'integer', default: 20, description: 'Maximum number of results.' },
       },
     },
@@ -27,17 +29,21 @@ export const TOOLS = [
   {
     name: 'get_api_details',
     description: 'Fetch full detail for one API product by id',
-    inputSchema: { type: 'object', required: ['api_id'], properties: { api_id: { type: 'string' } } },
+    annotations: { readOnlyHint: true },
+    outputSchema: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'] },
+    inputSchema: { type: 'object', required: ['api_id'], properties: { api_id: { type: 'string', description: 'The API product ID to inspect.' } } },
   },
   {
     name: 'list_payment_apis',
     description: 'List payment initiation API specifications',
+    annotations: { readOnlyHint: true },
+    outputSchema: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'] },
     inputSchema: { type: 'object', properties: {} },
   },
 ];
 
 export const RESOURCES = [{ uri: 'docs://getting-started', name: 'Getting started', mimeType: 'text/markdown' }];
-export const PROMPTS = [{ name: 'summarise_api', description: 'Summarise an API', arguments: [{ name: 'api_id', required: true }] }];
+export const PROMPTS = [{ name: 'summarise_api', description: 'Summarise an API', arguments: [{ name: 'api_id', description: 'The API product ID to summarise.', required: true }] }];
 
 export const MODERN_VERSION = '2026-07-28';
 export const LEGACY_VERSION = '2025-11-25';
@@ -57,17 +63,35 @@ export const rpcErr = (id, code, message, data) => ({ jsonrpc: '2.0', error: dat
 export const rpcOk = (id, result) => ({ jsonrpc: '2.0', id, result });
 export const sleep = (ms) => new Promise((r) => setTimeout(r, Math.min(Math.max(0, Number(ms) || 0), MAX_SLEEP_MS)));
 
-/** tools/call, resources/read, prompts/get: same answers in both eras */
-function answer(body, tools) {
-  const p = body.params || {};
-  if (body.method === 'resources/read') return { result: { contents: [{ uri: p.uri, mimeType: 'text/markdown', text: '# Getting started' }] } };
-  if (body.method === 'prompts/get') return { result: { messages: [{ role: 'user', content: { type: 'text', text: 'Summarise ' + (p.arguments || {}).api_id } }] } };
+function answerResourceRead(p, resources) {
+  if (!resources.some((r) => r.uri === p.uri)) return { error: { code: -32602, message: 'Resource not found: ' + p.uri, data: { uri: p.uri } } };
+  return { result: { contents: [{ uri: p.uri, mimeType: 'text/markdown', text: '# Getting started' }] } };
+}
+
+function answerPromptGet(p, prompts) {
+  const prompt = prompts.find((pr) => pr.name === p.name);
+  if (!prompt) return { error: { code: -32602, message: 'Unknown prompt: ' + p.name } };
+  const args = p.arguments || {};
+  const missing = (prompt.arguments || []).filter((a) => a.required && !(a.name in args)).map((a) => a.name);
+  if (missing.length) return { error: { code: -32602, message: 'Missing required argument: ' + missing.join(', ') } };
+  return { result: { messages: [{ role: 'user', content: { type: 'text', text: 'Summarise ' + args.api_id } }] } };
+}
+
+function answerToolCall(p, tools) {
   const tool = tools.find((t) => t.name === p.name);
   if (!tool) return { error: { code: -32602, message: 'Unknown tool' } };
   const args = p.arguments || {};
   const missing = ((tool.inputSchema || {}).required || []).filter((k) => !(k in args));
   if (missing.length) return { error: { code: -32602, message: 'Missing required argument: ' + missing.join(', ') } };
-  return { result: { content: [{ type: 'text', text: 'ok: ' + JSON.stringify(args) }] } };
+  return { result: { content: [{ type: 'text', text: 'ok: ' + JSON.stringify(args) }], structuredContent: { ok: true } } };
+}
+
+/** tools/call, resources/read, prompts/get: same answers in both eras */
+function answer(body, tools, resources = RESOURCES, prompts = PROMPTS) {
+  const p = body.params || {};
+  if (body.method === 'resources/read') return answerResourceRead(p, resources);
+  if (body.method === 'prompts/get') return answerPromptGet(p, prompts);
+  return answerToolCall(p, tools);
 }
 
 /**
@@ -85,16 +109,18 @@ async function toolsPage(body, o) {
 
 const NOT_FOUND = { error: { code: -32601, message: 'Method not found' } };
 const ANSWERS = {
+  'ping': () => ({ result: {} }),
   'tools/list': async (body, o) => ({ result: await toolsPage(body, o) }),
   'resources/list': (body, o) => ({ result: { resources: o.resources || RESOURCES } }),
   'prompts/list': (body, o) => (o.noPrompts ? NOT_FOUND : { result: { prompts: o.prompts || PROMPTS } }),
-  'tools/call': (body, o) => answer(body, o.tools || TOOLS),
-  'resources/read': (body, o) => answer(body, o.tools || TOOLS),
-  'prompts/get': (body, o) => answer(body, o.tools || TOOLS),
+  'tools/call': (body, o) => answer(body, o.tools || TOOLS, o.resources || RESOURCES, o.prompts || PROMPTS),
+  'resources/read': (body, o) => answer(body, o.tools || TOOLS, o.resources || RESOURCES, o.prompts || PROMPTS),
+  'prompts/get': (body, o) => answer(body, o.tools || TOOLS, o.resources || RESOURCES, o.prompts || PROMPTS),
 };
 
 /** The answer to any request method, as { result } or { error }. `o.listTools` may be async. */
-async function resultFor(body, o) {
+async function resultFor(body, o, modern = false) {
+  if (modern && body.method === 'ping') return NOT_FOUND;
   const handler = Object.hasOwn(ANSWERS, body.method) ? ANSWERS[body.method] : null;
   return handler ? handler(body, o) : NOT_FOUND;
 }
@@ -128,7 +154,7 @@ export async function serveLegacy(ctx, o = {}) {
   if (body.id === undefined) return o.notificationBody ? ctx.reply(200, rpcOk(null, {})) : ctx.reply(202, undefined);
 
   const r = await resultFor(body, o);
-  if (r.error) return ctx.reply(200, rpcErr(body.id, r.error.code, r.error.message));
+  if (r.error) return ctx.reply(200, rpcErr(body.id, r.error.code, r.error.message, r.error.data));
   if (o.streamCalls && body.method === 'tools/call') return ctx.sse(200, rpcOk(body.id, r.result));
   return ctx.reply(200, rpcOk(body.id, r.result));
 }
@@ -197,8 +223,8 @@ export async function serveModern(ctx, o = {}) {
   if (body.method === 'server/discover') {
     return ok({ supportedVersions: supported, capabilities: { tools: {}, resources: {}, prompts: {} }, ...cache });
   }
-  const r = await resultFor(body, o);
+  const r = await resultFor(body, o, true);
   if (!r.error) return ok(/\/list$/.test(body.method) ? { ...r.result, ...cache } : r.result);
   const status = r.error.code === -32601 ? (o.unknownMethodStatus || 404) : 200;
-  return ctx.reply(status, rpcErr(body.id, r.error.code, r.error.message));
+  return ctx.reply(status, rpcErr(body.id, r.error.code, r.error.message, r.error.data));
 }
