@@ -6,6 +6,13 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 ## [Unreleased]
 
+### Added
+
+- ADR 0009 recording `POST /compliance` on both hosts so the modern ES module compliance engine stays shared across Node, Cloudflare Worker, and future CLI ([#103](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/103)).
+- W3C `traceparent` generated per request in `_meta` and `traceId` logged by `src/core/proxy-log.js` ([#104](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/104)).
+- Unified exchange recorder (`state.exchanges`) keeping request headers, all SSE messages, and timing, with request headers shown in the Log ([#102](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/102)).
+- JSON-RPC, HTTP transport, and legacy/stateless lifecycle compliance rules and Compliance tab (`POST /compliance`) integrated from upstream (`mollerade/comprehensive-mcp-tester`), plus `docs/compliance-report.schema.json` ([#10](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/10), [#13](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/13)).
+
 ## [0.0.5] - 2026-12-12
 
 ### Added

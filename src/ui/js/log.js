@@ -10,12 +10,34 @@ function compactLogBody(entry) {
   }
 }
 
+function exchangeTiming(res) {
+  var d = (res && res.diag) || {};
+  return {
+    ttfbMs: d.ttfbMs !== undefined ? d.ttfbMs : null,
+    totalMs: d.totalMs !== undefined ? d.totalMs : null,
+    clientMs: (res && res.clientMs !== undefined) ? res.clientMs : null,
+  };
+}
+
+function recordExchange(reqCtx, res, parsed) {
+  state.exchangeSeq = (state.exchangeSeq || 0) + 1;
+  var ex = {
+    seq: state.exchangeSeq,
+    request: { method: reqCtx.method, url: reqCtx.url, headers: reqCtx.headers || {}, body: reqCtx.body },
+    response: { status: res ? res.status : null, headers: (res && res.headers) || {}, messages: (parsed && parsed.messages) || [] },
+    timing: exchangeTiming(res),
+  };
+  state.exchanges.push(ex);
+  if (state.exchanges.length > LOG_MAX) state.exchanges.shift();
+  return ex;
+}
+
 function addLog(dir, method, detail, httpStatus, respHeaders, res) {
   state.logSeq = (state.logSeq || 0) + 1;
   var entry = {
     seq: state.logSeq,
     dir: dir, method: method,
-    body: detail.body, sseEvents: detail.sseEvents || null,
+    body: detail.body, reqHeaders: detail.reqHeaders || null, sseEvents: detail.sseEvents || null,
     httpStatus: httpStatus, headers: respHeaders,
     diag: res ? res.diag : null,
     clientMs: res ? res.clientMs : null,
@@ -83,6 +105,10 @@ function renderLogEntry(e) {
 
 function renderLogDetails(e) {
   var html = '';
+  if (e.reqHeaders) {
+    html += '<div class="log-body-section"><div class="log-body-label">Request Headers</div>';
+    html += '<div class="log-body-content" style="color:var(--ink-muted)">' + esc(JSON.stringify(e.reqHeaders, null, 2)) + '</div></div>';
+  }
   if (e.headers) {
     html += '<div class="log-body-section"><div class="log-body-label">Response Headers</div>';
     html += '<div class="log-body-content" style="color:var(--ink-muted)">' + esc(JSON.stringify(e.headers, null, 2)) + '</div></div>';
