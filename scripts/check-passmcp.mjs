@@ -61,7 +61,7 @@ async function main() {
   const tempDir = reportDir ? null : mkdtempSync(join(tmpdir(), 'passmcp-'));
   const outDir = reportDir || tempDir;
   const mock = targetUrl ? null : await startMock({ port: 0 });
-  const url = targetUrl || mock.url;
+  const url = targetUrl || (mock.base + '/modern');
   try {
     process.exitCode = await runAsync('passmcp', passmcpArgs(url, outDir), {
       env: { ...process.env, PASSMCP_SHOW_LOGO: '0' },
