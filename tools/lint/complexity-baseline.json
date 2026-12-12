@@ -8,21 +8,16 @@
     "complexity": {
       "acceptToken": 15,
       "authHeaders": 11,
-      "registerClient": 12,
-      "renderAuthBadge": 12,
-      "renderAuthModal": 32
+      "registerClient": 12
     },
     "max-lines": {
-      "(file)": 658
-    },
-    "sonarjs/cognitive-complexity": {
-      "renderAuthModal": 32
+      "(file)": 551
     }
   },
   "src/ui/js/diagnostics.js": {
     "complexity": {
       "computeStats": 16,
-      "exportReport": 14,
+      "exportReport": 13,
       "renderLatencyChart": 24,
       "showProbeTip": 14
     },
