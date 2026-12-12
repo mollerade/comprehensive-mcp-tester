@@ -6,6 +6,8 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 ## [Unreleased]
 
+## [0.0.7] - 2026-12-12
+
 ### Added
 
 - Conformance suite mapping (`docs/compliance-mapping.md`) and pure JUnit XML export (`complianceJunit()` in `src/core/compliance/report.js`) ([#105](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/105)).
@@ -148,7 +150,8 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 - First release: one codebase served as a Cloudflare Worker and a local Node server, with the MCP proxy core, the single-file UI, diagnostics and the health monitor.
 
-[Unreleased]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.6...HEAD
+[Unreleased]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.7...HEAD
+[0.0.7]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.6...v0.0.7
 [0.0.6]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.5...v0.0.6
 [0.0.5]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.4...v0.0.5
 [0.0.4]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.3...v0.0.4
