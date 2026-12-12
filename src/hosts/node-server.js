@@ -28,6 +28,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { proxyMcp, parseAllowedOrigins } from '../core/proxy.js';
 import { logProxyCall } from '../core/proxy-log.js';
+import { runComplianceCheck } from '../core/compliance/run.js';
 import { parseConfig, describeConfig, CONFIG_VARS } from '../core/config.js';
 import { clientMetadataDocument, CLIENT_METADATA_PATH, CALLBACK_PATH } from '../core/oauth-client.js';
 import { CONTENT_SECURITY_POLICY, baseHeaders } from '../core/security-headers.js';
@@ -92,7 +93,20 @@ function readBody(req) {
   });
 }
 
-/** POST /proxy: same-origin JSON only, then proxyMcp(); aborted if the browser goes away */
+const POST_ROUTES = new Map([['/proxy', proxyMcp], ['/compliance', runComplianceCheck]]);
+
+function readJsonPayload(raw) {
+  try { return { ok: true, payload: JSON.parse(raw) }; }
+  catch { return { ok: false }; }
+}
+
+function finishPost(res, ctx, payload, result) {
+  if (ctx.run === proxyMcp) logProxyCall(payload, result, randomUUID(), ctx.log);
+  if (res.destroyed) return undefined;
+  return sendJson(res, result.status, result.json);
+}
+
+/** POST /proxy and /compliance: same-origin JSON only; aborted if the browser goes away */
 async function serveProxy(req, res, hostHeader, ctx) {
   const origin = req.headers.origin;
   if (origin && origin !== 'http://' + hostHeader && origin !== 'https://' + hostHeader) {
@@ -111,15 +125,13 @@ async function serveProxy(req, res, hostHeader, ctx) {
     }
     return sendJson(res, 400, { error: 'Could not read request body' });
   }
-  let payload;
-  try { payload = JSON.parse(raw); }
-  catch { return sendJson(res, 400, { error: 'Invalid JSON in proxy request body' }); }
+  const parsed = readJsonPayload(raw);
+  if (!parsed.ok) return sendJson(res, 400, { error: 'Invalid JSON in proxy request body' });
   // The browser went away (Cancel, reload, closed tab): stop the upstream fetch too
   const gone = new AbortController();
   res.on('close', () => { if (!res.writableFinished) gone.abort(); });
-  const result = await proxyMcp(payload, Object.assign({ fetch: ctx.fetch, colo: 'local', signal: gone.signal }, ctx.limits));
-  logProxyCall(payload, result, randomUUID(), ctx.log);
-  return sendJson(res, result.status, result.json);
+  const result = await ctx.run(parsed.payload, Object.assign({ fetch: ctx.fetch, colo: 'local', signal: gone.signal }, ctx.limits));
+  return finishPost(res, ctx, parsed.payload, result);
 }
 
 function servePage(req, res) {
@@ -150,7 +162,7 @@ function isPagePath(method, pathname) {
 export function createServer(opts = {}) {
   const config = opts.config || parseConfig(process.env).config;
   const limits = {
-    allowedOrigins: opts.allowedOrigins !== undefined ? parseAllowedOrigins(opts.allowedOrigins) : config.allowedTargets,
+    allowedOrigins: (opts.allowedTargets ?? opts.allowedOrigins) !== undefined ? parseAllowedOrigins(opts.allowedTargets ?? opts.allowedOrigins) : config.allowedTargets,
     maxTimeoutMs: config.maxTimeoutMs, maxRetries: config.maxRetries, maxResponseBytes: config.maxResponseBytes,
   };
   const extraHosts = parseAllowedOrigins(opts.allowedHosts ?? process.env.MCP_TESTER_ALLOWED_HOSTS);
@@ -181,7 +193,8 @@ export function createServer(opts = {}) {
         return sendJson(res, 200, clientMetadataDocument('http://' + hostHeader));
       }
 
-      if (req.method === 'POST' && url.pathname === '/proxy') return serveProxy(req, res, hostHeader, { fetch: doFetch, limits, log });
+      const postRun = req.method === 'POST' ? POST_ROUTES.get(url.pathname) : null;
+      if (postRun) return serveProxy(req, res, hostHeader, { fetch: doFetch, limits, log, run: postRun });
 
       // No CORS grants: preflights from other origins get no Access-Control headers and fail
       if (req.method === 'OPTIONS') return send(res, 204, {}, '');
