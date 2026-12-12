@@ -1,18 +1,7 @@
 {
-  "src/core/proxy.js": {
-    "complexity": {
-      "proxyMcp": 32
-    },
-    "max-lines-per-function": {
-      "proxyMcp": 133
-    },
-    "sonarjs/cognitive-complexity": {
-      "proxyMcp": 34
-    }
-  },
   "src/hosts/node-server.js": {
     "complexity": {
-      "(unnamed #1)": 14
+      "(unnamed #1)": 12
     }
   },
   "src/ui/js/auth.js": {
@@ -22,34 +11,23 @@
       "registerClient": 12
     },
     "max-lines": {
-      "(file)": 544
+      "(file)": 549
     }
   },
   "src/ui/js/diagnostics.js": {
     "complexity": {
       "computeStats": 16,
-      "exportReport": 14,
-      "renderDiagnostics": 16,
+      "exportReport": 13,
       "renderLatencyChart": 24,
       "showProbeTip": 14
     },
     "max-lines-per-function": {
-      "renderDiagnostics": 68,
       "renderLatencyChart": 83
     },
     "sonarjs/cognitive-complexity": {
       "computeStats": 27,
       "exportReport": 18,
-      "renderDiagnostics": 19,
       "renderLatencyChart": 41
-    }
-  },
-  "src/ui/js/log.js": {
-    "complexity": {
-      "renderLog": 22
-    },
-    "sonarjs/cognitive-complexity": {
-      "renderLog": 50
     }
   },
   "src/ui/js/schema.js": {
@@ -73,7 +51,7 @@
       "collectFormArgs": 16,
       "hydrateExpanded": 19,
       "renderItemList": 11,
-      "renderReqRes": 16,
+      "renderReqRes": 12,
       "renderToolDetail": 20
     },
     "sonarjs/cognitive-complexity": {

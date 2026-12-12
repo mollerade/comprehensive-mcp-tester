@@ -15,9 +15,9 @@ BINDIR ?= $(PREFIX)/bin
 LIBDIR ?= $(PREFIX)/lib/mcp-tester
 NPM ?= npm
 MKDOCS ?= mkdocs
-MANUAL_PAGES = README.md ROADMAP.md CHANGELOG.md DEVELOPMENT.md CONTRIBUTING.md SECURITY.md CODE_OF_CONDUCT.md GOVERNANCE.md SUPPORT.md LICENSE.md
+MANUAL_PAGES = README.md LICENSE ROADMAP.md CHANGELOG.md DEVELOPMENT.md CONTRIBUTING.md SECURITY.md CODE_OF_CONDUCT.md GOVERNANCE.md SUPPORT.md
 
-.PHONY: all help deps build test trace readme links check lint docs dev start mock clean install uninstall
+.PHONY: all help deps build test trace readme links versions check lint docs dev start mock passmcp clean install uninstall
 
 all: build
 
@@ -27,12 +27,14 @@ help:
 	@echo "make trace      every acceptance criterion has a test"
 	@echo "make readme     README structure check"
 	@echo "make links      every relative link and anchor in the Markdown resolves"
-	@echo "make check      test + trace + readme + links + build: the offline CI gate"
+	@echo "make versions   every version reference agrees (package.json, lockfile, the UI)"
+	@echo "make check      test + trace + readme + links + versions + build: the offline CI gate"
 	@echo "make docs       the user manual in build/manual-site (needs: pip install -r docs/manual/requirements.txt)"
 	@echo "make lint       ESLint (npm ci --prefix tools/lint first), markdownlint and codespell"
 	@echo "make dev        local server that restarts on changes"
 	@echo "make start      local server on http://127.0.0.1:8787"
 	@echo "make mock       mock MCP server on http://127.0.0.1:8788/mcp"
+	@echo "make passmcp    run passmcp against the local mock server (see docs/PASSMCP.md)"
 	@echo "make clean      remove dist/"
 	@echo "make install    install the mcp-tester command (PREFIX=$(PREFIX))"
 	@echo "make uninstall  remove it again"
@@ -58,11 +60,14 @@ readme:
 links:
 	@node scripts/check-links.mjs
 
-check: test trace readme links build
+versions:
+	@node scripts/check-versions.mjs
+
+check: test trace readme links versions build
 
 lint: readme
 	@$(NPM) run lint
-	@npx --yes markdownlint-cli2 "**/*.md"
+	@if [ -x tools/lint/node_modules/.bin/markdownlint-cli2 ]; then tools/lint/node_modules/.bin/markdownlint-cli2 "**/*.md"; else echo "markdownlint-cli2 not installed; run CI Docs lint or install locally"; fi
 	@if command -v codespell >/dev/null 2>&1; then codespell; else echo "codespell not installed (pip install codespell); spelling not checked"; fi
 
 dev:
@@ -73,6 +78,9 @@ start:
 
 mock:
 	@$(NPM) run mock
+
+passmcp:
+	@node scripts/check-passmcp.mjs
 
 # The manual's chapters are the repository's own Markdown files, staged with
 # their paths intact so every relative link between them still resolves.
