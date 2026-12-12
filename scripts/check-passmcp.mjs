@@ -5,7 +5,7 @@
  *
  *   node scripts/check-passmcp.mjs [--url URL] [--report-dir DIR] [--optional]
  */
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -39,6 +39,14 @@ function parseArg(args, flag) {
   return i !== -1 && args[i + 1] ? args[i + 1] : null;
 }
 
+function runAsync(cmd, cmdArgs, opts) {
+  return new Promise((resolve) => {
+    const child = spawn(cmd, cmdArgs, opts);
+    child.on('error', () => resolve(1));
+    child.on('close', (code) => resolve(code ?? 1));
+  });
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const optional = args.includes('--optional');
@@ -55,11 +63,10 @@ async function main() {
   const mock = targetUrl ? null : await startMock({ port: 0 });
   const url = targetUrl || mock.url;
   try {
-    const r = spawnSync('passmcp', passmcpArgs(url, outDir), {
+    process.exitCode = await runAsync('passmcp', passmcpArgs(url, outDir), {
       env: { ...process.env, PASSMCP_SHOW_LOGO: '0' },
       stdio: 'inherit',
     });
-    process.exitCode = r.status ?? 1;
   } finally {
     if (mock) await mock.close();
     if (tempDir) rmSync(tempDir, { recursive: true, force: true });
