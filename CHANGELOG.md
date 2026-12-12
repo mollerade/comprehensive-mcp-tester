@@ -6,6 +6,8 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 ## [Unreleased]
 
+## [0.0.5] - 2026-12-12
+
 ### Added
 
 - Structured JSON proxy access logs (`src/core/proxy-log.js`, no headers or bodies), `GET /healthz` returning `{ ok, version, policy }`, `SIGTERM` graceful drain on the local Node host, and `[observability] enabled = true` in `wrangler.toml` ([#98](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/98)).
@@ -131,7 +133,8 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 - First release: one codebase served as a Cloudflare Worker and a local Node server, with the MCP proxy core, the single-file UI, diagnostics and the health monitor.
 
-[Unreleased]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.4...HEAD
+[Unreleased]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.5...HEAD
+[0.0.5]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.4...v0.0.5
 [0.0.4]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.3...v0.0.4
 [0.0.3]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.2...v0.0.3
 [0.0.2]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.1...v0.0.2
