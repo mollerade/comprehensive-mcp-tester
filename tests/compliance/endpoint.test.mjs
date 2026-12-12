@@ -47,11 +47,12 @@ test('AC-SPEC-REPORT-01: POST /compliance grades a server and returns the report
   writeFileSync(file, build({ write: false }).mod);
   const worker = (await import(pathToFileURL(file).href)).default;
   const wres = await worker.fetch(new Request('https://w.dev/compliance', { method: 'POST', body: JSON.stringify({ url: mock.url }) }),
-    { MCP_TESTER_ALLOWED_TARGETS: '127.0.0.1' });
+    { MCP_TESTER_ALLOWED_TARGETS: mock.base });
   assert.equal(wres.status, 200);
   assert.equal((await wres.json()).report.verdict, 'pass');
-  const closed = await worker.fetch(new Request('https://w.dev/compliance', { method: 'POST', body: JSON.stringify({ url: mock.url }) }), {});
-  assert.equal(closed.status, 403, 'the Worker is closed until targets are configured');
+  const closed = await worker.fetch(new Request('https://w.dev/compliance', { method: 'POST', body: JSON.stringify({ url: mock.url }) }),
+    { MCP_TESTER_ALLOWED_TARGETS: 'https://other.example' });
+  assert.equal(closed.status, 403, 'the Worker refuses targets outside MCP_TESTER_ALLOWED_TARGETS');
 });
 
 test('AC-SPEC-REPORT-02: /compliance is guarded like /proxy', async () => {

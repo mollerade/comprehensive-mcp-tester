@@ -26,6 +26,7 @@ const CHECKS = [
   ['scripts/check-traceability.mjs', /\d+ covered, \d+ missing/],
   ['scripts/check-readme.mjs', /structure ok/],
   ['scripts/check-links.mjs', /links ok/],
+  ['scripts/check-versions.mjs', /versions ok/],
 ];
 
 for (const [script, expected] of CHECKS) {
