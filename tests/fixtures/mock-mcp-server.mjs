@@ -245,6 +245,12 @@ function acceptsBoth(req) {
 
 /** Everything after routing: Accept check, JSON parse, record the call, run the scenario */
 async function serveMcp(state, req, res, path, raw, scenario) {
+  if (req.method === 'DELETE') {
+    const sid = req.headers['mcp-session-id'];
+    if (sid) state.sessions.delete(sid);
+    state.calls.push({ path, method: 'DELETE', body: null, headers: req.headers });
+    return reply(res, 200, { closed: true });
+  }
   if (!acceptsBoth(req)) {
     return reply(res, 406, rpcErr(null, -32000, 'Not Acceptable: Client must accept both application/json and text/event-stream'));
   }

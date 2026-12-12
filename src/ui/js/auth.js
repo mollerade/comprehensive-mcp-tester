@@ -98,8 +98,8 @@ function parseQuery(search) {   // keeps only the authorization response's param
   var pairs = String(search || '').replace(/^\?/, '').split('&');
   for (var i = 0; i < pairs.length; i++) {
     var eq = pairs[i].indexOf('=');
-    var k = decodeURIComponent((eq === -1 ? pairs[i] : pairs[i].slice(0, eq)).replace(/\+/g, ' '));
-    if (keep.indexOf(k) !== -1) out[k] = decodeURIComponent((eq === -1 ? '' : pairs[i].slice(eq + 1)).replace(/\+/g, ' '));
+    var k = safeDecodeParam((eq === -1 ? pairs[i] : pairs[i].slice(0, eq)).replace(/\+/g, ' '));
+    if (keep.indexOf(k) !== -1) out[k] = safeDecodeParam((eq === -1 ? '' : pairs[i].slice(eq + 1)).replace(/\+/g, ' '));
   }
   return out;
 }
@@ -133,7 +133,7 @@ function authHeaders() {
   if (!auth.boundTo || auth.boundTo !== canonicalResource(state.serverUrl)) return h;
   if (auth.mode === 'bearer' && auth.bearer) h['Authorization'] = 'Bearer ' + auth.bearer;
   else if (auth.mode === 'apikey' && auth.apiKeyName && auth.apiKeyValue) h[auth.apiKeyName] = auth.apiKeyValue;
-  else if ((auth.mode === 'oauth' || auth.mode === 'client_credentials') && auth.token) h['Authorization'] = 'Bearer ' + auth.token.access_token;
+  else if ((auth.mode === 'oauth' || auth.mode === 'client_credentials') && auth.token) h['Authorization'] = oauthBearerHeader();
   return h;
 }
 
@@ -373,6 +373,7 @@ function startSignIn() {
         var scopeNote = d.scope ? ' (scope "' + d.scope + '")' : ' (no scope)';
         if (popup) {
           traceStep('Authorization request', 'info', 'Sign in in the pop-up window' + scopeNote, { url: ep });
+          popup.opener = null;
           popup.location.href = target;
           return;
         }
@@ -533,7 +534,13 @@ function askForSecretAgain() {
 function finishOAuthPopup() {
   var search = location.search, msg;
   try { history.replaceState(null, '', location.pathname); } catch(e) {}   // keep the code out of history
-  if (window.opener && !window.opener.closed) {
+  if (typeof BroadcastChannel === 'function') {
+    var bc = new BroadcastChannel('mcp-tester-oauth');
+    bc.postMessage({ type: 'mcp-tester-oauth', search: search });
+    bc.close();
+    msg = 'Sign-in finished. You can close this window.';
+    setTimeout(function() { window.close(); }, 100);
+  } else if (window.opener && !window.opener.closed) {
     window.opener.postMessage({ type: 'mcp-tester-oauth', search: search }, location.origin);
     msg = 'Sign-in finished. You can close this window.';
     setTimeout(function() { window.close(); }, 100);

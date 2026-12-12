@@ -53,10 +53,12 @@ validation:
 
 not_in_nav: |
   docs/assets/LOGO.md
+  docs/releases/v*.md
 
 nav:
   - Overview: README.md
   - Roadmap: ROADMAP.md
+  - Implementation plan: docs/PLAN.md
   - Changelog: CHANGELOG.md
   - How it works:
       - Architecture: docs/ARCHITECTURE.md
@@ -74,9 +76,9 @@ nav:
       - Acceptance criteria: docs/acceptance/README.md
       - Policies: docs/POLICIES.md
       - Packaging: docs/packaging.md
+      - Release highlights: docs/releases/README.md
       - Repository standard: docs/STANDARDS.md
   - Getting help: SUPPORT.md
   - Security: SECURITY.md
   - Governance: GOVERNANCE.md
   - Code of conduct: CODE_OF_CONDUCT.md
-  - Licence: LICENSE.md

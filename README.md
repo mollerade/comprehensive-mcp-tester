@@ -14,7 +14,7 @@
   <a href="https://github.com/mollerade/comprehensive-mcp-tester/actions"><img src="https://img.shields.io/github/actions/workflow/status/mollerade/comprehensive-mcp-tester/ci.yml?branch=main&style=for-the-badge&logo=github&label=build" alt="Build" /></a>
   <a href="#install"><img src="https://img.shields.io/badge/registry-not%20published-lightgrey?style=for-the-badge&color=fc8d62&logo=nodedotjs" alt="Registry" /></a>
   <a href="#documentation"><img src="https://img.shields.io/badge/docs-in%20repo-blue?style=for-the-badge&labelColor=555555&logo=markdown" alt="Docs" /></a>
-  <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue.svg?style=for-the-badge" alt="License: PolyForm Noncommercial 1.0.0" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm--Noncommercial--1.0.0-blue.svg?style=for-the-badge" alt="License: PolyForm-Noncommercial-1.0.0" /></a>
   <a href="https://github.com/mollerade/comprehensive-mcp-tester/blob/main/docs/POLICIES.md"><img src="https://img.shields.io/badge/node-22%2B-93450a.svg?style=for-the-badge&logo=nodedotjs" alt="Node.js 22 or later" /></a>
 </p>
 
@@ -56,7 +56,14 @@
 
 Not applicable: MCP Tester is an application, not a library, and it is not published to npm (`package.json` is `"private": true`). Run it from a checkout or deploy it as a Cloudflare Worker.
 
-**On Cloudflare, no tools needed.** Take `dist/worker.js` from a build (or from the `mcp-tester-dist` CI artifact) and follow the instructions at the top of that file: create a "Hello World" Worker, replace all of its code with the file, and deploy.
+**On Cloudflare, no tools needed.** Take `worker.js` from a [release](https://github.com/sebastienrousseau/comprehensive-mcp-tester/releases) (or `dist/worker.js` from a build) and follow the instructions at the top of that file: create a "Hello World" Worker, replace all of its code with the file, and deploy.
+
+Every release file comes with a SHA-256 checksum and signed build provenance. To check a download before deploying it:
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+gh attestation verify worker.js --repo sebastienrousseau/comprehensive-mcp-tester
+```
 
 **On Cloudflare with Wrangler**
 
@@ -98,10 +105,8 @@ The local server is the version to use inside company networks: nothing leaves y
 ```sh
 npm install
 npm run mock            # mock MCP server on http://127.0.0.1:8788/mcp
-MCP_TESTER_ALLOWED_TARGETS=http://127.0.0.1:8788 npm start   # the tester on http://127.0.0.1:8787, in a second terminal
+npm start               # the tester on http://127.0.0.1:8787, in a second terminal
 ```
-
-The proxy refuses loopback and private addresses unless they are listed, so a local server such as the mock needs its origin in `MCP_TESTER_ALLOWED_TARGETS`. Public servers need nothing.
 
 Open <http://127.0.0.1:8787>, enter `http://127.0.0.1:8788/mcp` and press **Connect**. The tester works out which protocol era the server speaks, lists its tools, resources and prompts, and suggests a starting request for each tool. Every exchange appears in the **Log** with its status and timing, and **Diagnostics** tracks latency and failures over time.
 
@@ -113,7 +118,7 @@ Browsers can't call most MCP servers directly because the servers don't send COR
 
 | Component | Purpose | Use case |
 | :--- | :--- | :--- |
-| `src/core/` | MCP proxy (timeouts, retries, timing, Accept repair), the target policy, the OAuth client metadata document, and the compliance check (collector, rules, engine, report); no platform code, checked by the build | Shared by every host |
+| `src/core/` | MCP proxy (timeouts, retries, timing, Accept repair), the OAuth client metadata document, and the compliance rule engine; no platform code, checked by the build | Shared by every host |
 | `src/hosts/cloudflare.js` | Cloudflare adapter, built into `dist/worker.js` and `dist/worker.mjs` | Hosted use, from any device including an iPad |
 | `src/hosts/node-server.js` | Local adapter on plain `node:http`, bound to loopback | Use inside company networks |
 | `src/ui/` | The UI, assembled into one self-contained HTML page | Served unchanged by every host |
@@ -131,7 +136,7 @@ Browsers can't call most MCP servers directly because the servers don't send COR
 | Exploring | Tools, resources and prompts; form or raw JSON-RPC; raw request and response panels | Shipped |
 | Authentication | MCP OAuth discovery, CIMD / DCR, PKCE, `iss` check; bearer, API key, client credentials | Shipped (0.10.0) |
 | Diagnostics | Log with timing, health monitor, ok / slow / failed timeline, latency chart | Shipped |
-| Compliance | Pass / warn / fail check against the protocol version the server claims, in the app and from the command line | Shipped (0.10.2): 35 rules, including authorization ([roadmap 4](ROADMAP.md)) |
+| Compliance | Pass / warn / fail check against the protocol version the server claims | In progress: rule engine done, rules and report next ([roadmap 4](ROADMAP.md)) |
 | Workflow | Log-driven hints, flow diagram, replay, copy as cURL, variables, collections | Planned ([roadmap 5](ROADMAP.md)) |
 | Packaging | Docker image; signed Mac and Windows builds | Planned ([roadmap 6 and 7](ROADMAP.md)) |
 | Agent playground | Test tool descriptions with a local model | Planned ([roadmap 8](ROADMAP.md)) |
@@ -151,16 +156,12 @@ Browsers can't call most MCP servers directly because the servers don't send COR
 | OAuth sign-in | Follows the MCP authorization spec (2026-07-28). It reads the 401 challenge, fetches the protected resource metadata and the authorization server metadata, and registers the tester. Then it signs you in with PKCE in a pop-up, checks the `iss` in the response, and exchanges the code for a token, sending the `resource` parameter throughout. **Discover only** runs the discovery steps without signing in. |
 | Bearer token | Sends `Authorization: Bearer <token>`. |
 | API key header | Sends a header you name, e.g. `X-API-Key`. |
-| Client credentials | Exchanges a client ID and secret for a token. The token endpoint is discovered unless you enter one. For token endpoints that want their own field names, **Send the credentials as: Custom field names** sends, say, `profileID` and `secret`, as a form or JSON, with or without `grant_type`, `scope` and `resource`. |
+| Client credentials | Exchanges a client ID and secret for a token. The token endpoint is discovered unless you enter one. |
 
 Every sign-in step appears in a trace (ok / warning / failed) and in the Log, because discovery is where servers usually break.
 
 - **Client registration.** A client ID you enter is used first. Otherwise the tester uses a client ID metadata document, which it hosts at `/oauth/client-metadata.json`. That only works on the Worker, because an authorization server can't fetch a document from `localhost`. As a last resort it uses dynamic client registration, which the spec now deprecates.
-- **Token renewal.** A token that expires within a minute is renewed before the next request: with the refresh token after an OAuth sign-in, or with the client credentials again. A 401 to the current token renews it once and resends the request. Each renewal is a trace step and a Log entry; one that fails is not retried, and you sign in again.
-- **Issuer mismatch.** Authorization server metadata whose `issuer` differs from the one the resource names must not be used (RFC 8414 §3.3), so discovery stops. To test the rest of a server that has this bug, turn on **Continue past an issuer mismatch** (off by default): discovery carries on, with a warning in the dialog and the trace. The `iss` in the authorization response is still checked.
 - **Pop-ups.** Sign-in normally happens in a pop-up. If pop-ups are blocked, the page redirects to the sign-in page and picks up where it left off when it comes back. Only the in-flight request is kept (in this tab's `sessionStorage`), and it is deleted as soon as the page returns. A client secret is never kept: if the sign-in needs one, you are asked to enter it again, or you can allow pop-ups.
-
-**Compliance check.** The **Compliance** tab (or `npm run compliance -- <server url>`) probes a server and grades it against the protocol version it claims: JSON-RPC 2.0 messages, Streamable HTTP status codes and content types, sessions or stateless version negotiation, the handshake, and what it lists (capabilities, tool names and JSON Schemas, `x-mcp-header` annotations, resources, prompts, paging). A server that asks for a sign-in also has its authorization discovery graded: the `WWW-Authenticate` challenge, the protected resource metadata, and the authorization server metadata (issuer match, PKCE S256, https endpoints, registration options, `iss` support); this needs no token, and discovery never sends one. Each finding links the spec section and carries its evidence; the tab copies the report as Markdown or downloads it as JSON, and Cancel stops a check in flight. The check runs on the host (local server or Worker), through the same proxy and target policy as every other request, and uses the credentials Auth holds for that server. The probes never call a tool, read a resource or get a prompt. From the command line the report is Markdown, or JSON with `--json`, the exit code is 1 when a rule fails, and `--header "Authorization: Bearer $TOKEN"` grades a server that needs a sign-in.
 
 **Diagnostics.** The health monitor probes the server on an interval and records every call. The timeline uses three states (ok / slow / failed), with the failure kind in tooltips and the breakdown table; the latency chart breaks its line across failures so a lone success between failures still shows.
 
@@ -170,12 +171,17 @@ Every sign-in step appears in a trace (ok / warning / failed) and in the Log, be
 
 | Variable | Where | Meaning |
 | :--- | :--- | :--- |
-| `MCP_TESTER_ALLOWED_TARGETS` | both | Comma-separated hosts (any port) or exact origins the proxy may reach, e.g. `developer.hsbc.com,http://127.0.0.1:8788`. Include your authorization server's host if you sign in with OAuth. `*` means any public host. Loopback, private, link-local and other special-purpose addresses are reached only when listed. Empty means any public host on the local server, and **nothing** on the Worker. `ALLOWED_ORIGINS` is the older name and still works. |
+| `MCP_TESTER_ALLOWED_TARGETS` | both | Comma-separated origins the proxy may reach, e.g. `https://developer.hsbc.com`. Include your authorization server if you sign in with OAuth. Unset means any. |
+| `MCP_TESTER_MAX_TIMEOUT_MS` | both | Longest timeout a request may ask for, 500 to 120000 (default 120000). |
+| `MCP_TESTER_MAX_RETRIES` | both | Most retries a request may ask for, 0 to 3 (default 3). |
+| `MCP_TESTER_MAX_RESPONSE_BYTES` | both | Size at which a server's response is cut, 1024 to 67108864 (default 8388608, 8 MB). |
+| `ALLOWED_ORIGINS` | both | **Deprecated**: hostnames, matched on any scheme or port. Still honoured, with a warning, when `MCP_TESTER_ALLOWED_TARGETS` is unset. |
 | `PORT`, `HOST` | local | Defaults `8787`, `127.0.0.1`. |
 | `MCP_TESTER_ALLOWED_HOSTS` | local | Extra `Host` header values to accept when serving under a hostname. |
-| `MCP_TESTER_TOKEN` | local | Access token, 32 or more characters. Required when `HOST` is not loopback; then every request needs it. The server prints an access link that sets a cookie; scripts send `Authorization: Bearer <token>`. |
 
-Request timeout and retries are set in the UI. Retries default to 0, so real failures stay visible.
+Every setting is validated: the local server refuses to start and names the bad variable, and the Worker answers `/proxy` with a JSON 500 naming it. On start, the local server prints what it binds to, the allowed targets and the limits. `mcp-tester --help` lists the settings.
+
+Request timeout and retries are set in the UI. Retries default to 0, so real failures stay visible, and apply only to requests that read (lists, `resources/read`, `prompts/get`, `ping`, discovery): a `tools/call` is never sent twice. A running call has a Cancel button: it frees the UI at once, stops the proxy's request to the server, and sends the server `notifications/cancelled`. On Cloudflare, the Worker can only notice that the browser went away with the `enable_request_signal` compatibility flag: `wrangler.toml` sets it; in the dashboard, add it under the Worker's Settings, Compatibility flags.
 
 ---
 
@@ -192,8 +198,7 @@ The bundled mock server (`npm run mock`) is the example set. Point the tester at
 | `/secure` | OAuth sign-in end to end (for client credentials, use `cc-client` / `cc-secret`) |
 | `/secure-nohint` | A 401 without a `resource_metadata` hint, so discovery probes the well-known URLs |
 | `/secure-mixup` | An authorization server that returns the wrong `iss`, which the tester must reject |
-| `/scenario/custom-credentials/mcp` | Client credentials under custom names: `profileID` / `secret`, with `bank-profile` / `bank-secret` |
-| `/scenario/<name>/mcp` | Any named scenario, including deliberate spec violations such as `wrong-jsonrpc-version`, `id-mismatch`, `as-no-s256` and `as-issuer-mismatch` |
+| `/scenario/<name>/mcp` | Any named scenario, including deliberate spec violations such as `wrong-jsonrpc-version`, `id-mismatch` and `as-no-s256` |
 
 `GET /__scenarios` lists every scenario, and adding `?delay=<ms>` to any request makes it arrive late.
 
@@ -206,7 +211,6 @@ The bundled mock server (`npm run mock`) is the example set. Point the tester at
 - **Load or performance testing.** The health monitor measures availability and latency one request at a time; it does not generate load.
 - **General REST APIs.** The tester is MCP-shaped on purpose and is not a general HTTP client.
 - **The hosted Worker with real credentials, as deployed by default.** It is public: put Cloudflare Access in front of it first (see [Security](#security)), or use the local server.
-- **Commercial use without permission.** The licence allows noncommercial use only (see [License](#license)). Using MCP Tester at work for a company, or in a commercial product or service, needs the author's permission first.
 
 ---
 
@@ -217,7 +221,6 @@ make check              # every suite, the traceability check, the README check 
 make dev                # local server; restarts on core/host changes, UI edits show on reload
 make lint               # markdownlint and codespell
 make mock               # mock MCP server on http://127.0.0.1:8788/mcp
-npm run compliance -- http://127.0.0.1:8788/scenario/id-mismatch/mcp   # grade a server; every rule has a mock scenario that breaks it
 make help               # every target; each wraps an npm script, so npm run ... works too
 ```
 
@@ -231,17 +234,16 @@ CI runs the tests, the traceability check and the build on Node 22 and 24, and a
 
 Report vulnerabilities privately through GitHub, as [`SECURITY.md`](SECURITY.md) describes; never in a public issue.
 
-- **The local server is not an open proxy.** It binds to loopback. It rejects unknown `Host` headers, which blocks DNS rebinding, and it rejects `/proxy` calls from other origins. It also requires `Content-Type: application/json`, so no other web page you visit can use it to reach internal systems. It will not listen on another address without `MCP_TESTER_TOKEN`, and then every request needs the token.
-- **The proxy reaches only allowed targets.** Only http and https. Loopback, private (RFC 1918), link-local, cloud metadata and other special-purpose addresses, in any spelling the URL parser accepts and including IPv4 carried in IPv6, are refused unless listed in `MCP_TESTER_ALLOWED_TARGETS`. The local server also checks the addresses a name resolves to, when it connects. Redirects are followed by the proxy, at most five, and each hop is checked the same way; a hop to another origin carries no credentials, cookies or session.
-- **The Cloudflare Worker is public, and closed until configured.** Other web pages can't drive it: `/proxy` rejects foreign origins and sends no CORS grants. Since 0.10.1 it refuses every target until `MCP_TESTER_ALLOWED_TARGETS` is set, so a fresh deployment is not a fetch relay for anyone who finds its URL. Before using it:
-  - Set `MCP_TESTER_ALLOWED_TARGETS` to your MCP server and authorization server hosts (or `*` for any public host).
+- **The local server is not an open proxy.** It binds to loopback. It rejects unknown `Host` headers, which blocks DNS rebinding, and it rejects `/proxy` calls from other origins. It also requires `Content-Type: application/json`, so no other web page you visit can use it to reach internal systems.
+- **The Cloudflare Worker is public.** Other web pages can't drive it: since 0.10.0, `/proxy` rejects foreign origins and sends no CORS grants. But anyone with its URL can still open it. Before using it with credentials:
+  - Set `MCP_TESTER_ALLOWED_TARGETS` to your MCP server and authorization server origins.
   - Put Cloudflare Access in front of it.
   - Add a bypass for `/oauth/client-metadata.json`, so authorization servers can fetch the client metadata document.
 - **Credentials stay in memory.** Auth keeps tokens and secrets in memory only and redacts them from the Log. The one exception is the pop-up fallback's in-flight request, kept in `sessionStorage` until the page returns.
 - **Saved headers are stored in the browser.** The Headers dialog saves its values in `localStorage`. Use Auth for tokens and keys.
 - **A Content-Security-Policy on the page**, from both hosts: it may only talk to its own origin (`connect-src 'self'`), so an injected script could not send tokens elsewhere, and it cannot be framed. The one external origin allowed is Google Fonts, for the stylesheet's fonts.
-- **OAuth checks are enforced, not just reported:** issuer mismatch, the `iss` in the authorization response, `state`, and PKCE S256 support. The one exception is the opt-in **Continue past an issuer mismatch** switch for testing, which is off by default, warns while on, and still checks `iss`.
-**Resource limits.** Every proxied request has a timeout, clamped to 500 ms to 120 s (default 15 s), and at most 3 retries (default 0). The local server rejects a request body over 1 MB with 413. Diagnostics keep the latest 500 samples and the Log the latest 1000 entries, so a monitor left running for days stays bounded.
+- **OAuth checks are enforced, not just reported:** issuer mismatch, the `iss` in the authorization response, `state`, and PKCE S256 support.
+**Resource limits.** Every proxied request has a timeout, clamped to 500 ms to 120 s (default 15 s), and at most 3 retries (default 0, read-only requests only). A server's response is read up to 8 MB and cut there. The local server rejects a request body over 1 MB with 413. Diagnostics keep the latest 500 samples and the Log the latest 1000 entries, so a monitor left running for days stays bounded.
 
 **Testing and fuzzing.** The security invariants above are regression-tested: both hosts' origin checks and the local server's host and content-type checks in the hosts suite, the OAuth `iss` mix-up and PKCE end to end against the mock authorization server, and the https-only authorization endpoint in the UI-logic suite. There are no fuzz targets yet; the parsers most worth fuzzing are the SSE and JSON response handling.
 
@@ -267,7 +269,7 @@ Report vulnerabilities according to [`SECURITY.md`](SECURITY.md).
 
 ## Stability guarantees
 
-MCP Tester is pre-1.0 (currently 0.10.0). Every release increments the version by exactly 0.0.1 (0.10.0, then 0.10.1, 0.10.2, ...); any release may change the UI.
+MCP Tester is pre-1.0 (currently 0.0.3). Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 (0.0.1, 0.0.2, ...); any release may change the UI. The 0.8.0 to 0.10.0 mentioned elsewhere were pre-release numbers, never tagged or released.
 
 **What counts as breaking.** A change is breaking when it changes what someone outside the UI relies on, even if no code signature moves:
 
@@ -284,6 +286,6 @@ MCP Tester is pre-1.0 (currently 0.10.0). Every release increments the version b
 
 ## License
 
-MCP Tester is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). You may use, change and share it for any noncommercial purpose: personal use, research, study, hobby projects, and use by charities, schools and universities, public research bodies and government institutions. Copies you share must include the licence (or its URL) and the `Required Notice:` line from [`LICENSE.md`](LICENSE.md).
+Licensed under the PolyForm Noncommercial License 1.0.0 ([LICENSE](LICENSE)): use, copy, modify and share for any noncommercial purpose, including personal evaluation, research and education. Commercial use needs a separate agreement with the author.
 
-Commercial use, including using it at work for a company, needs the author's permission. Ask [@mollerade](https://github.com/mollerade) on GitHub. The software comes as is, without warranty.
+Required Notice: Copyright mollerade (<https://github.com/mollerade/comprehensive-mcp-tester>)

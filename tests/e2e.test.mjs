@@ -10,27 +10,11 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from '../src/hosts/node-server.js';
 import { startMockServer } from './fixtures/mock-mcp-server.mjs';
+import { readFileSync } from 'node:fs';
+import { build } from '../scripts/build.mjs';
+import { launchBrowser } from './fixtures/browser.mjs';
 
-let chromium = null;
-try { ({ chromium } = await import('playwright')); } catch { /* not installed */ }
-
-async function launch() {
-  if (!chromium) return null;
-  // An explicit PW_CHROMIUM_PATH is the only browser tried, so a wrong path is noticed
-  const attempts = process.env.PW_CHROMIUM_PATH ? [process.env.PW_CHROMIUM_PATH] : [undefined, '/opt/pw-browsers/chromium'];
-  for (const executablePath of attempts) {
-    if (executablePath === null) continue;
-    try { return await chromium.launch(executablePath ? { executablePath } : {}); } catch { /* try next */ }
-  }
-  return null;
-}
-
-const browser = await launch();
-// In CI a missing browser must fail the run: skipping would hide every UI regression
-if (!browser && process.env.CI === 'true') {
-  throw new Error('Chromium is required when CI=true: run `npx playwright install --with-deps chromium`, or fix PW_CHROMIUM_PATH');
-}
-const skip = browser ? false : 'Playwright/Chromium not available — run `npx playwright install chromium`';
+const { browser, skip } = await launchBrowser();
 
 let mock, server, base, page, firstResponse;
 const cspViolations = [];   // every Content-Security-Policy report, from the page and its OAuth pop-ups
@@ -38,7 +22,7 @@ const cspViolations = [];   // every Content-Security-Policy report, from the pa
 before(async () => {
   if (skip) return;
   mock = await startMockServer();
-  server = createServer({ allowedTargets: '127.0.0.1', allowedHosts: '', token: '' });
+  server = createServer({ allowedOrigins: '', allowedHosts: '' });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
   page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
@@ -299,13 +283,6 @@ test('dual-era server is spoken to in the modern protocol', { skip }, async () =
 
 const statusIs = (text) => page.waitForFunction((t) => document.getElementById('statusText').textContent === t, text, { timeout: 5000 });
 const traceStep = (name) => page.evaluate((n) => window.auth.trace.find((s) => s.name === n), name);
-// The page is already at base + '/', so waiting for that URL resolves at once: wait for the
-// callback first, then for the return and the reloaded page's globals.
-const signInViaRedirect = async () => {
-  await Promise.all([page.waitForURL(/\/oauth\/callback/, { timeout: 10000 }), page.click('#authSignIn')]);
-  await page.waitForURL(base + '/', { timeout: 10000 });
-  await page.waitForFunction(() => window.state && window.auth, null, { timeout: 10000 });
-};
 
 test('OAuth: a 401 opens Auth; sign-in discovers, registers, uses PKCE + resource, then connects', { skip }, async () => {
   const mark = mock.calls.length;
@@ -391,8 +368,8 @@ test('OAuth with pop-ups blocked: the page redirects to sign in and resumes on r
   // A public client: an earlier test typed client credentials into these fields, and a secret is not kept across a redirect
   await page.fill('#authClientId', '');
   await page.fill('#authClientSecret', '');
-  await signInViaRedirect();
-  await page.waitForFunction(() => window.state && window.state.connected, null, { timeout: 10000 });
+  await Promise.all([page.waitForURL(base + '/', { timeout: 10000 }), page.click('#authSignIn')]);
+  await page.waitForFunction(() => window.state.connected, null, { timeout: 10000 });
   assert.equal(await page.evaluate(() => sessionStorage.getItem('mcp_oauth_pending')), null, 'pending state is cleared');
   assert.equal(await page.evaluate(() => location.search), '', 'no code left in the address bar');
   const trace = await page.evaluate(() => window.auth.trace.map((s) => s.name + ':' + s.outcome));
@@ -417,7 +394,7 @@ test('OAuth with pop-ups blocked and a client secret: the secret is not persiste
     const set = Storage.prototype.setItem;
     Storage.prototype.setItem = function (k, v) { if (String(v).includes('cc-secret')) localStorage.setItem('__secretPersisted', '1'); return set.call(this, k, v); };
   });
-  await signInViaRedirect();
+  await Promise.all([page.waitForURL(base + '/', { timeout: 10000 }), page.click('#authSignIn')]);
   await page.waitForFunction(() => window.auth.trace.some((s) => s.name === 'Token request' && s.outcome === 'fail'), null, { timeout: 10000 });
   assert.equal(await page.evaluate(() => localStorage.getItem('__secretPersisted')), null, 'the client secret was written to sessionStorage');
   assert.equal(mock.oauth.tokenRequests.length, tokensBefore, 'a token request was sent without the secret');
@@ -470,6 +447,16 @@ test('AC-BUG-CONNGEN-02: disconnect invalidates in-flight work', { skip }, async
   assert.deepEqual(await page.evaluate(() => window.state.tools), []);
   assert.equal(await page.textContent('#toolsBadge'), '0');
   assert.equal(await page.evaluate(() => document.body.textContent.includes('slow_list_tool')), false);
+});
+
+test('AC-QA-VERSION-07: built artefacts carry the version', { skip }, async () => {
+  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const { sw, mod } = build({ write: false });
+  for (const bundle of [sw, mod]) {
+    const first = bundle.split('\n')[0];
+    assert.ok(first.includes('MCP Tester v' + version + ':'), 'first line does not name v' + version + ': ' + first);
+  }
+  assert.equal((await page.textContent('#appVersion')).trim(), 'v' + version);
 });
 
 test('no horizontal overflow at phone width', { skip }, async () => {
