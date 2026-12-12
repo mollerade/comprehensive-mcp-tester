@@ -6,13 +6,10 @@
  *   PORT=9000 npm start
  *   npx mcp-tester                 (once published)
  *
- * Environment
- *   PORT                      default 8787
- *   HOST                      default 127.0.0.1 (loopback only)
- *   MCP_TESTER_ALLOWED_TARGETS  hosts or origins the proxy may reach, e.g. "developer.hsbc.com,http://127.0.0.1:8788"
- *                             (empty = any public host; special-purpose addresses only when listed; ALLOWED_ORIGINS is the old name)
- *   MCP_TESTER_ALLOWED_HOSTS  extra Host header values to accept, e.g. "mcp-tester.internal:8787"
- *   MCP_TESTER_TOKEN          access token, 32+ characters; required when HOST is not loopback
+ * Environment: `mcp-tester --help` lists every variable. PORT and HOST choose
+ * where it listens, MCP_TESTER_ALLOWED_HOSTS the extra Host header values it
+ * answers to; the proxy's settings are shared with the Worker (src/core/config.js).
+ * Invalid settings stop it at startup; the effective policy is printed.
  *
  * Unlike the public Worker, this host is NOT an open CORS proxy. A local proxy
  * sits inside your network, so any web page you visit could try to use it to
@@ -21,98 +18,22 @@
  *   - rejects Host headers it doesn't recognise (blocks DNS rebinding)
  *   - rejects /proxy calls carrying a foreign Origin
  *   - requires Content-Type: application/json (forces a CORS preflight, which it never grants)
- *   - refuses special-purpose targets (loopback, private, link-local, metadata) unless
- *     listed, checking the addresses a name resolves to at connect time
- *   - will not listen beyond loopback without MCP_TESTER_TOKEN; with a token, every
- *     request needs it (the printed access link sets a cookie; scripts send a Bearer header)
  */
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { realpathSync } from 'node:fs';
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { proxyMcp, parseAllowedOrigins } from '../core/proxy.js';
 import { runComplianceCheck } from '../core/compliance/run.js';
-import { parseTargetList } from '../core/target-policy.js';
-import { createGuardedFetch } from './guarded-fetch.js';
+import { parseConfig, describeConfig, CONFIG_VARS } from '../core/config.js';
 import { clientMetadataDocument, CLIENT_METADATA_PATH, CALLBACK_PATH } from '../core/oauth-client.js';
-import { CONTENT_SECURITY_POLICY } from '../core/security-headers.js';
+import { CONTENT_SECURITY_POLICY, baseHeaders } from '../core/security-headers.js';
 import { assembleHtml } from '../ui/assemble.js';
 
 const MAX_BODY_BYTES = 1024 * 1024;
 const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]', '::1'];
-export const MIN_TOKEN_LENGTH = 32;
-const AUTH_COOKIE = 'mcp_tester_auth';
-const ACCESS_PATH = '/access';
-
-/** True when binding here keeps the server reachable from this machine only */
-export function isLoopbackBind(host) {
-  host = String(host || '').replace(/^\[|\]$/g, '');
-  return host === 'localhost' || host === '::1' || /^127\.\d+\.\d+\.\d+$/.test(host);
-}
-
-/** Why this server must not start (a message for the terminal), or null */
-export function startupProblem(host, token) {
-  if (isLoopbackBind(host)) return null;
-  if (!token) {
-    return 'HOST=' + host + ' makes /proxy reachable from other machines, so it needs an access token.\n' +
-      'Set MCP_TESTER_TOKEN to a random string of ' + MIN_TOKEN_LENGTH + '+ characters, e.g. MCP_TESTER_TOKEN=$(openssl rand -hex 32)';
-  }
-  if (token.length < MIN_TOKEN_LENGTH) return 'MCP_TESTER_TOKEN must be at least ' + MIN_TOKEN_LENGTH + ' characters.';
-  return null;
-}
-
-const digest = (s) => createHash('sha256').update(String(s)).digest();
-/** Constant-time, whatever the lengths: compare SHA-256 digests */
-function sameSecret(a, b) { return timingSafeEqual(digest(a), digest(b)); }
-/** The cookie holds an HMAC of the token, never the token itself */
-function cookieValue(token) { return createHmac('sha256', token).update('mcp-tester-session-v1').digest('hex'); }
-
-function cookieFrom(req, name) {
-  const parts = String(req.headers.cookie || '').split(';');
-  for (const p of parts) {
-    const i = p.indexOf('=');
-    if (i !== -1 && p.slice(0, i).trim() === name) return p.slice(i + 1).trim();
-  }
-  return null;
-}
-
-/**
- * With a token set, every request needs it. Answers the request and returns
- * true when it was the access link or lacked the token; false lets it through.
- */
-function tokenGate(req, res, url, token) {
-  // The access link: trade the token for a cookie, and drop it from the address bar
-  if (req.method === 'GET' && url.pathname === ACCESS_PATH) {
-    if (!sameSecret(url.searchParams.get('token') || '', token)) {
-      send(res, 401, { 'Content-Type': 'text/plain' }, 'Wrong or missing token.');
-      return true;
-    }
-    send(res, 303, {
-      Location: '/',
-      'Set-Cookie': AUTH_COOKIE + '=' + cookieValue(token) + '; HttpOnly; SameSite=Lax; Path=/',
-      'Cache-Control': 'no-store',
-    }, '');
-    return true;
-  }
-  // The authorization server fetches the client metadata document itself, without the cookie
-  if ((req.method === 'GET' && url.pathname === CLIENT_METADATA_PATH) || authorised(req, token)) return false;
-  send(res, 401, { 'Content-Type': 'text/plain', 'WWW-Authenticate': 'Bearer realm="mcp-tester"' },
-    'This MCP Tester needs its access token. Open the access link printed in the terminal where it was started.');
-  return true;
-}
-
-function authorised(req, token) {
-  const auth = String(req.headers.authorization || '');
-  if (/^Bearer /i.test(auth) && sameSecret(auth.slice(7).trim(), token)) return true;
-  const c = cookieFrom(req, AUTH_COOKIE);
-  return c !== null && sameSecret(c, cookieValue(token));
-}
 
 function send(res, status, headers, body) {
-  res.writeHead(status, Object.assign({
-    'X-Content-Type-Options': 'nosniff',
-    'Referrer-Policy': 'no-referrer',
-  }, headers));
+  res.writeHead(status, baseHeaders(headers));
   res.end(body);
 }
 /** The detail stays in the terminal, not in the response */
@@ -153,20 +74,15 @@ function readBody(req) {
   });
 }
 
-/** Options first, then the environment */
-function serverConfig(opts) {
-  const allowTargets = parseTargetList(opts.allowedTargets ?? opts.allowedOrigins ??
-    process.env.MCP_TESTER_ALLOWED_TARGETS ?? process.env.ALLOWED_ORIGINS);
-  return {
-    allowTargets,
-    extraHosts: parseAllowedOrigins(opts.allowedHosts ?? process.env.MCP_TESTER_ALLOWED_HOSTS),
-    token: opts.token ?? process.env.MCP_TESTER_TOKEN ?? '',
-    doFetch: opts.fetch || createGuardedFetch({ allow: allowTargets }),
-  };
+const POST_ROUTES = new Map([['/proxy', proxyMcp], ['/compliance', runComplianceCheck]]);
+
+function readJsonPayload(raw) {
+  try { return { ok: true, payload: JSON.parse(raw) }; }
+  catch { return { ok: false }; }
 }
 
-/** POST /proxy and POST /compliance: same-origin JSON only, then run(payload) → { status, json } */
-async function handleJsonPost(req, res, hostHeader, run) {
+/** POST /proxy and /compliance: same-origin JSON only; aborted if the browser goes away */
+async function serveProxy(req, res, hostHeader, ctx) {
   const origin = req.headers.origin;
   if (origin && origin !== 'http://' + hostHeader && origin !== 'https://' + hostHeader) {
     return sendJson(res, 403, { error: 'Cross-origin requests to the local proxy are not allowed' });
@@ -184,37 +100,31 @@ async function handleJsonPost(req, res, hostHeader, run) {
     }
     return sendJson(res, 400, { error: 'Could not read request body' });
   }
-  let payload;
-  try { payload = JSON.parse(raw); }
-  catch { return sendJson(res, 400, { error: 'Invalid JSON in proxy request body' }); }
-  const result = await run(payload);
-  if (res.destroyed) return undefined;   // the caller went away (a cancelled compliance check)
+  const parsed = readJsonPayload(raw);
+  if (!parsed.ok) return sendJson(res, 400, { error: 'Invalid JSON in proxy request body' });
+  // The browser went away (Cancel, reload, closed tab): stop the upstream fetch too
+  const gone = new AbortController();
+  res.on('close', () => { if (!res.writableFinished) gone.abort(); });
+  const result = await ctx.run(parsed.payload, Object.assign({ fetch: ctx.fetch, colo: 'local', signal: gone.signal }, ctx.limits));
+  if (res.destroyed) return undefined;
   return sendJson(res, result.status, result.json);
-}
-
-/** A compliance check stops sending probes once the browser drops the request (Cancel) */
-function runComplianceFor(req, res, proxyEnv) {
-  const controller = new AbortController();
-  res.on('close', () => { if (!res.writableEnded) controller.abort(); });
-  return (payload) => runComplianceCheck(payload, { ...proxyEnv, signal: controller.signal });
 }
 
 /**
  * @param {object} [opts]
- * @param {string} [opts.allowedTargets]  comma list of target hosts or origins (defaults to env MCP_TESTER_ALLOWED_TARGETS,
- *                                        then ALLOWED_ORIGINS); opts.allowedOrigins is the old name
+ * @param {object} [opts.config]          parseConfig().config (defaults to one read from process.env)
+ * @param {string} [opts.allowedOrigins]  comma list of allowed targets, overriding the config's (tests)
  * @param {string} [opts.allowedHosts]    comma list of extra Host header values
- * @param {string} [opts.token]           access token (defaults to env MCP_TESTER_TOKEN); empty = none
  * @param {Function} [opts.fetch]         fetch implementation (tests)
  */
 export function createServer(opts = {}) {
-  const { allowTargets, extraHosts, token, doFetch } = serverConfig(opts);
-  const proxyEnv = { fetch: doFetch, allowTargets, allowAnyPublic: true, colo: 'local' };
-  // POST routes: (req, res) → run(payload) → { status, json }; a Map, so no path reaches Object.prototype
-  const postRoutes = new Map([
-    ['/proxy', () => (payload) => proxyMcp(payload, proxyEnv)],
-    ['/compliance', (req, res) => runComplianceFor(req, res, proxyEnv)],
-  ]);
+  const config = opts.config || parseConfig(process.env).config;
+  const limits = {
+    allowedOrigins: (opts.allowedTargets ?? opts.allowedOrigins) !== undefined ? parseAllowedOrigins(opts.allowedTargets ?? opts.allowedOrigins) : config.allowedTargets,
+    maxTimeoutMs: config.maxTimeoutMs, maxRetries: config.maxRetries, maxResponseBytes: config.maxResponseBytes,
+  };
+  const extraHosts = parseAllowedOrigins(opts.allowedHosts ?? process.env.MCP_TESTER_ALLOWED_HOSTS);
+  const doFetch = opts.fetch || fetch;
 
   const hostAllowed = (hostHeader) => {
     if (!hostHeader) return false;
@@ -230,7 +140,6 @@ export function createServer(opts = {}) {
           'Unrecognised Host header. Set MCP_TESTER_ALLOWED_HOSTS to serve this hostname.');
       }
       const url = new URL(req.url, 'http://' + hostHeader);
-      if (token && tokenGate(req, res, url, token)) return;
 
       // The OAuth callback is the same page: it hands the result to the window that opened it
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname === CALLBACK_PATH)) {
@@ -241,8 +150,8 @@ export function createServer(opts = {}) {
         return sendJson(res, 200, clientMetadataDocument('http://' + hostHeader));
       }
 
-      const post = req.method === 'POST' && postRoutes.get(url.pathname);
-      if (post) return await handleJsonPost(req, res, hostHeader, post(req, res));
+      const postRun = req.method === 'POST' ? POST_ROUTES.get(url.pathname) : null;
+      if (postRun) return serveProxy(req, res, hostHeader, { fetch: doFetch, limits, run: postRun });
 
       // No CORS grants: preflights from other origins get no Access-Control headers and fail
       if (req.method === 'OPTIONS') return send(res, 204, {}, '');
@@ -263,16 +172,40 @@ function isMain() {
   catch { return false; }
 }
 
-if (isMain()) {
-  const port = parseInt(process.env.PORT || '8787', 10);
-  const host = process.env.HOST || '127.0.0.1';
-  const token = process.env.MCP_TESTER_TOKEN || '';
-  const problem = startupProblem(host, token);
-  if (problem) {
-    console.error(problem);
+const LOCAL_VARS = [
+  { name: 'PORT', help: 'Port to listen on (default 8787; 0 picks a free one).' },
+  { name: 'HOST', help: 'Address to listen on (default 127.0.0.1, this machine only; 0.0.0.0 exposes it to your network).' },
+  { name: 'MCP_TESTER_ALLOWED_HOSTS', help: 'Extra Host header values to answer to, e.g. "mcp-tester.internal:8787".' },
+];
+
+function usage() {
+  const rows = LOCAL_VARS.concat(CONFIG_VARS).map((v) => '  ' + v.name + '\n      ' + v.help);
+  return 'Usage: mcp-tester [--help]\n\nServes MCP Tester and its proxy on http://127.0.0.1:8787.\n\nEnvironment:\n' + rows.join('\n') + '\n';
+}
+
+function bindMode(host) {
+  return LOOPBACK_HOSTS.includes(host) ? 'loopback only' : 'all interfaces: reachable from your network';
+}
+
+/** Validated settings, or exit 1 naming each bad variable */
+function startupConfig() {
+  const { config, errors, warnings } = parseConfig(process.env);
+  for (const w of warnings) console.error('Warning: ' + w);
+  if (errors.length) {
+    for (const e of errors) console.error('Error: ' + e);
+    console.error('Not started. Run with --help for the settings.');
     process.exit(1);
   }
-  const server = createServer();
+  return config;
+}
+
+if (isMain() && process.argv.includes('--help')) {
+  process.stdout.write(usage());
+} else if (isMain()) {
+  const config = startupConfig();
+  const port = parseInt(process.env.PORT || '8787', 10);
+  const host = process.env.HOST || '127.0.0.1';
+  const server = createServer({ config });
   server.on('error', (err) => {
     if (err.code === 'EADDRINUSE') console.error(`Port ${port} is already in use. Try PORT=${port + 1} npm start`);
     else console.error(err);
@@ -280,10 +213,10 @@ if (isMain()) {
   });
   server.listen(port, host, () => {
     const shown = host === '0.0.0.0' ? 'localhost' : host;
-    const base = `http://${shown}:${server.address().port}`;
-    console.log(`MCP Tester running at ${base}`);
-    if (token) console.log(`Access link (sets a cookie; scripts send Authorization: Bearer <token>): ${base}${ACCESS_PATH}?token=${encodeURIComponent(token)}`);
-    const targets = process.env.MCP_TESTER_ALLOWED_TARGETS ?? process.env.ALLOWED_ORIGINS;
-    console.log(targets ? `Proxy restricted to: ${targets}` : 'Proxy reaches public hosts; set MCP_TESTER_ALLOWED_TARGETS to test a local or internal server');
+    console.log([
+      `MCP Tester running at http://${shown}:${server.address().port}`,
+      `  Bind:            ${host}:${server.address().port} (${bindMode(host)})`,
+      describeConfig(config),
+    ].join('\n'));
   });
 }

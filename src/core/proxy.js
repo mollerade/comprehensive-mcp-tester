@@ -13,33 +13,20 @@
  *   output { status, json }  where json is either
  *          { error }                                  (bad input, 4xx)
  *          { status, headers, body, diag }             (origin reached or failed)
+ *          The body is read up to env.maxResponseBytes (default 8 MB);
+ *          diag.truncated says whether it was cut, diag.bodyBytes how much was kept.
  *
  * A failed transport (timeout / network) is reported with HTTP 200 and
  * envelope status 0, so the UI can always read the diagnostics.
- *
- * Every URL fetched — the target and each redirect hop — goes through the
- * target policy (target-policy.js). A refused URL is answered 403
- * { error, hint? } and never fetched. Redirects are followed here, not by
- * fetch, so each hop is checked; a hop to another origin carries only the
- * protocol headers, never credentials, cookies or the session.
  */
-import { checkTarget, parseTargetList, REFUSED_CODE } from './target-policy.js';
 
 export const DEFAULT_TIMEOUT_MS = 15000;
 export const MAX_TIMEOUT_MS = 120000;
 export const MAX_RETRIES = 3;
-
-export const MAX_REDIRECTS = 5;
+export const DEFAULT_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 
 // Hop-by-hop and identity headers never forwarded to the origin
 export const SKIP_HEADERS = ['host', 'origin', 'referer', 'connection', 'upgrade', 'transfer-encoding', 'content-length'];
-
-// What a redirect to another origin may still carry: protocol, not identity
-var CROSS_ORIGIN_HEADERS = ['accept', 'content-type', 'mcp-protocol-version', 'mcp-method', 'mcp-name', 'last-event-id', 'user-agent'];
-function protocolHeader(name) {
-  name = name.toLowerCase();
-  return CROSS_ORIGIN_HEADERS.indexOf(name) !== -1 || name.indexOf('mcp-param-') === 0;
-}
 
 export function clampInt(v, lo, hi, dflt) {
   var n = parseInt(v, 10);
@@ -49,237 +36,382 @@ export function clampInt(v, lo, hi, dflt) {
   return n;
 }
 
-/** "a.com, b.com" → ["a.com","b.com"]; empty/undefined → [] */
+/** "a.com, b.com" → ["a.com","b.com"]; empty/undefined → [] (no restriction) */
 export function parseAllowedOrigins(str) {
-  return parseTargetList(str);
+  return String(str || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
 }
 
-function refused(check, extra) {
-  var json = { error: check.error };
-  if (check.hint) json.hint = check.hint;
-  if (check.allowed) json.allowed = check.allowed;
-  return { status: 403, json: Object.assign(json, extra || {}) };
+function badRequest(error) {
+  return { status: 400, json: { error: error } };
 }
 
-function isRedirect(resp) {
-  return resp.status >= 300 && resp.status <= 399 && resp.status !== 304 && !!resp.headers.get('location');
-}
+// JSON-RPC methods safe to send twice: they read, and change nothing on the server
+var IDEMPOTENT_METHODS = ['server/discover', 'ping', 'resources/read', 'prompts/get'];
 
-/** Where a redirect leads: { next } or { refusal }; records the hop in redirects */
-function redirectTarget(resp, url, redirects, policy) {
-  var location = resp.headers.get('location');
-  var next;
-  try { next = new URL(location, url); } catch { next = null; }
-  redirects.push({ status: resp.status, location: next ? next.href : location });
-  if (!next) return { refusal: { status: 502, json: { error: 'Redirect to an invalid URL: ' + location, redirects: redirects } } };
-  if (redirects.length > MAX_REDIRECTS) {
-    return { refusal: { status: 502, json: { error: 'Too many redirects (more than ' + MAX_REDIRECTS + ')', redirects: redirects } } };
-  }
-  var check = checkTarget(next, policy);
-  if (check) {
-    return { refusal: refused({ error: 'Redirect refused: ' + check.error, hint: check.hint, allowed: check.allowed }, { redirects: redirects }) };
-  }
-  return { next: next };
-}
-
-/** The request to send to the next hop: req is { method, body, headers } and is updated in place */
-function followRedirect(req, status, sameOrigin) {
-  // 303, and 301/302 after a POST, continue as a GET without a body (as browsers do)
-  if (status === 303 || ((status === 301 || status === 302) && req.method === 'POST')) {
-    if (req.method !== 'HEAD') req.method = 'GET';
-    req.body = null;
-    req.headers.delete('content-type');
-  }
-  if (!sameOrigin) {
-    var kept = new Headers();
-    req.headers.forEach(function (v, k) { if (protocolHeader(k)) kept.set(k, v); });
-    req.headers = kept;
+function rpcMethod(body) {
+  try {
+    var msg = JSON.parse(body);
+    return msg && typeof msg.method === 'string' ? msg.method : null;
+  } catch {
+    return null;
   }
 }
 
 /**
- * fetch with redirects followed by hand, each hop checked against the policy.
- * Resolves { resp, redirects } or { refusal } (a result to return as is).
+ * Whether a failed attempt may be sent again. OAuth calls: only GET (discovery),
+ * since a token request spends its code. MCP: requests that only read.
  */
-async function fetchChecked(doFetch, url, init, policy) {
-  var redirects = [];
-  var req = { method: init.method, body: init.body, headers: new Headers(init.headers) };
-  for (;;) {
-    var resp = await doFetch(url.href, {
-      method: req.method, headers: req.headers, body: req.body, redirect: 'manual', signal: init.signal,
-    });
-    if (!isRedirect(resp)) return { resp: resp, redirects: redirects };
-    try { if (resp.body && resp.body.cancel) await resp.body.cancel(); } catch { /* already consumed */ }
-    var hop = redirectTarget(resp, url, redirects, policy);
-    if (hop.refusal) return hop;
-    followRedirect(req, resp.status, hop.next.origin === url.origin);
-    url = hop.next;
-  }
+export function isIdempotent(payload) {
+  var method = String(payload.method || 'POST').toUpperCase();
+  if (payload.purpose === 'oauth') return method === 'GET' || method === 'HEAD';
+  var rpc = rpcMethod(payload.body);
+  var isRequest = rpc !== null && requestId(payload.body) !== null;
+  return isRequest && (IDEMPOTENT_METHODS.indexOf(rpc) !== -1 || /\/list$/.test(rpc));
 }
 
-/** Headers for the origin: the caller's minus hop-by-hop ones, with MCP's Accept and Content-Type repaired */
-function originHeaders(headers, purpose, method) {
+function retriesSkipped(payload, retries) {
+  if (retries === 0 || isIdempotent(payload)) return null;
+  var rpc = rpcMethod(payload.body);
+  return 'not retried: ' + (rpc ? rpc + ' may change state on the server' : 'only read-only requests are retried');
+}
+
+/** The operator's ceilings from the host's env, or the built-in ones */
+function limitsOf(env) {
+  return {
+    maxTimeoutMs: env.maxTimeoutMs || MAX_TIMEOUT_MS,
+    maxRetries: env.maxRetries != null ? env.maxRetries : MAX_RETRIES,
+  };
+}
+
+/** Reads the UI's payload into a request with defaults, clamped to the operator's ceilings. */
+function readRequest(payload, limits) {
+  var retries = clampInt(payload.retries, 0, limits.maxRetries, 0);
+  var skipped = retriesSkipped(payload, retries);
+  return {
+    url: payload.url,
+    method: String(payload.method || 'POST').toUpperCase(),
+    headers: payload.headers || {},
+    body: payload.body || null,
+    timeoutMs: clampInt(payload.timeoutMs, 500, limits.maxTimeoutMs, Math.min(DEFAULT_TIMEOUT_MS, limits.maxTimeoutMs)),
+    retries: skipped ? 0 : retries,
+    retriesSkipped: skipped,
+    purpose: payload.purpose === 'oauth' ? 'oauth' : 'mcp',
+  };
+}
+
+/** An entry is an origin ("https://a.example:8443"), or a bare hostname (the deprecated form: any scheme or port) */
+function isAllowed(url, allowed) {
+  return allowed.some(function (entry) {
+    return entry.indexOf('://') === -1 ? entry === url.hostname : entry === url.origin;
+  });
+}
+
+/** → { url: URL } or { error: { status, json } } */
+export function validateTarget(targetUrl, allowed) {
+  var parsed;
+  try {
+    parsed = new URL(targetUrl);
+  } catch {
+    return { error: badRequest('Invalid target URL') };
+  }
+  if (allowed.length > 0 && !isAllowed(parsed, allowed)) {
+    return { error: { status: 403, json: { error: 'Target domain not in allowlist (MCP_TESTER_ALLOWED_TARGETS)', allowed: allowed, hint: 'Add this target to MCP_TESTER_ALLOWED_TARGETS.' } } };
+  }
+  return { url: parsed };
+}
+
+// RFC 9110 section 5.1: a field name is a token
+var HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+// Section 5.5: visible characters, space, tab and obs-text; never CR, LF or NUL
+var HEADER_VALUE = /^[\t\x20-\x7E\x80-\xFF]*$/;
+
+/** null when every header can be sent, else a 400 naming the first one that cannot */
+export function validateHeaders(headers) {
+  var names = Object.keys(headers);
+  for (var i = 0; i < names.length; i++) {
+    if (!HEADER_NAME.test(names[i])) return badRequest('Invalid header name "' + names[i] + '": use letters, digits and !#$%&\'*+-.^_`|~ only');
+    if (!HEADER_VALUE.test(String(headers[names[i]]))) {
+      return badRequest('Invalid value for header "' + names[i] + '": no line breaks, NUL or characters outside Latin-1');
+    }
+  }
+  return null;
+}
+
+function hasBody(method) {
+  return method !== 'GET' && method !== 'HEAD';
+}
+
+/** The headers sent to the origin: the UI's, minus hop-by-hop ones, repaired for MCP. */
+export function buildOutHeaders(headers, method, purpose) {
   var out = new Headers();
-  var keys = Object.keys(headers);
-  for (var i = 0; i < keys.length; i++) {
-    if (SKIP_HEADERS.indexOf(keys[i].toLowerCase()) === -1) out.set(keys[i], headers[keys[i]]);
-  }
-  if (purpose === 'oauth') {
-    if (!out.get('accept')) out.set('accept', 'application/json');
-  } else {
-    repairMcpHeaders(out, method);
-  }
-  return out;
-}
-
-// MCP Streamable HTTP requires the client to accept BOTH content types.
-// Enforced here so it can never be missing or partial.
-function repairMcpHeaders(out, method) {
+  Object.keys(headers).forEach(function (k) {
+    if (SKIP_HEADERS.indexOf(k.toLowerCase()) === -1) out.set(k, headers[k]);
+  });
   var accept = out.get('accept') || '';
+  if (purpose === 'oauth') {
+    if (!accept) out.set('accept', 'application/json');
+    return out;
+  }
+  // MCP Streamable HTTP requires the client to accept BOTH content types.
+  // Enforced here so it can never be missing or partial.
   if (accept.indexOf('application/json') === -1 || accept.indexOf('text/event-stream') === -1) {
     out.set('accept', 'application/json, text/event-stream');
   }
-  if (!out.get('content-type') && method !== 'GET' && method !== 'HEAD') out.set('content-type', 'application/json');
+  if (!out.get('content-type') && hasBody(method)) out.set('content-type', 'application/json');
+  return out;
+}
+
+var CANCELLED = { errorType: 'cancelled', errorDetail: 'Cancelled by the client' };
+
+function isCancelled(signal) {
+  return !!(signal && signal.aborted);
+}
+
+/** Aborts `controller` when `signal` does; returns the function that undoes the link */
+function linkAbort(signal, controller) {
+  if (!signal) return function () {};
+  var onAbort = function () { controller.abort(); };
+  signal.addEventListener('abort', onAbort);
+  return function () { signal.removeEventListener('abort', onAbort); };
+}
+
+function transportError(err, timedOut, timeoutMs, ms) {
+  var isTimeout = timedOut || (err && err.name === 'AbortError');
+  return {
+    errorType: isTimeout ? 'timeout' : 'network',
+    errorDetail: isTimeout
+      ? ('No response within ' + timeoutMs + 'ms')
+      : ((err && err.message) ? err.message : 'Network failure reaching origin'),
+    ms: ms,
+  };
+}
+
+/**
+ * One fetch with its own timeout, covering the body as well as the headers.
+ * → { response, status, headers, body, bodyBytes, truncated, ttfbMs, bodyMs, ms } or { errorType, errorDetail, ms }
+ */
+export async function attemptOnce(req, doFetch, maxBytes, signal) {
+  // On Workers the clock advances on I/O, so spans around an awaited fetch are real.
+  var t0 = Date.now();
+  if (isCancelled(signal)) return Object.assign({ ms: 0 }, CANCELLED);
+  var controller = new AbortController();
+  var timedOut = false;
+  var timer = setTimeout(function () { timedOut = true; controller.abort(); }, req.timeoutMs);
+  var unlink = linkAbort(signal, controller);
+  try {
+    var resp = await doFetch(req.url, {
+      method: req.method,
+      headers: req.outHeaders,
+      body: hasBody(req.method) ? req.body : null,
+      redirect: 'follow',
+      signal: controller.signal,
+    });
+    // fetch resolves once response headers arrive — time to first byte
+    var tHeaders = Date.now();
+    var read = await readBounded(resp, maxBytes || DEFAULT_MAX_RESPONSE_BYTES, requestId(req.body));
+    var tEnd = Date.now();
+    var headers = {};
+    resp.headers.forEach(function (val, key) { headers[key] = val; });
+    return {
+      response: true, status: resp.status, headers: headers, body: read.text, bodyBytes: read.bytes, truncated: read.truncated,
+      ttfbMs: tHeaders - t0, bodyMs: tEnd - tHeaders, ms: tEnd - t0,
+    };
+  } catch (err) {
+    if (isCancelled(signal) && !timedOut) return Object.assign({ ms: Date.now() - t0 }, CANCELLED);
+    return transportError(err, timedOut, req.timeoutMs, Date.now() - t0);
+  } finally {
+    clearTimeout(timer);
+    unlink();
+  }
+}
+
+/** The JSON-RPC id of a request body, or null for a notification or anything unparsable. */
+export function requestId(body) {
+  try {
+    var msg = JSON.parse(body);
+    return msg && !Array.isArray(msg) && msg.id != null && typeof msg.method === 'string' ? msg.id : null;
+  } catch {
+    return null;
+  }
+}
+
+function isResponseTo(data, id) {
+  try {
+    var msg = JSON.parse(data);
+    return !!msg && msg.id === id && typeof msg.method !== 'string' && ('result' in msg || 'error' in msg);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * An incremental text/event-stream reader: feed(text) returns true once an event
+ * carries the JSON-RPC response to `id`. Lines end in CR, LF or CRLF; `data:` may
+ * or may not be followed by a space; comments and other fields are ignored.
+ */
+export function sseResponseWatcher(id) {
+  var pending = '';
+  var data = [];
+  function line(l) {
+    if (l === '') {
+      var done = data.length > 0 && isResponseTo(data.join('\n'), id);
+      data = [];
+      return done;
+    }
+    if (l.indexOf('data:') === 0) data.push(l.charAt(5) === ' ' ? l.slice(6) : l.slice(5));
+    return false;
+  }
+  var afterCR = false;
+  return function feed(text) {
+    if (!text) return false;
+    // A CR ending the last chunk already ended its line; an LF starting this one completes that CRLF
+    if (afterCR && text.charAt(0) === '\n') text = text.slice(1);
+    afterCR = text.charAt(text.length - 1) === '\r';
+    var lines = (pending + text).split(/\r\n|\r|\n/);
+    pending = lines.pop();
+    for (var i = 0; i < lines.length; i++) {
+      if (line(lines[i])) return true;
+    }
+    return false;
+  };
+}
+
+function watcherFor(res, matchId) {
+  var type = (res.headers && res.headers.get('content-type')) || '';
+  return matchId != null && type.indexOf('text/event-stream') !== -1 ? sseResponseWatcher(matchId) : null;
+}
+
+/**
+ * Reads a response body as UTF-8, keeping at most maxBytes and cancelling the
+ * stream there. Each chunk is decoded as it arrives and dropped, so memory holds
+ * the text read so far plus one chunk, never the whole body twice. For an event
+ * stream answering a request (matchId set), it also stops once the event carrying
+ * that response has arrived, since a server may keep the stream open.
+ * → { text, bytes, truncated }
+ */
+export async function readBounded(res, maxBytes, matchId) {
+  if (!res.body) return { text: '', bytes: 0, truncated: false };
+  var reader = res.body.getReader();
+  var decoder = new TextDecoder();
+  var watch = watcherFor(res, matchId);
+  var text = '';
+  var bytes = 0;
+  for (;;) {
+    var step = await reader.read();
+    if (step.done) return { text: text + decoder.decode(), bytes: bytes, truncated: false };
+    var room = maxBytes - bytes;
+    if (step.value.byteLength > room) {
+      reader.cancel().catch(function () {});
+      return { text: text + decoder.decode(step.value.subarray(0, room)), bytes: maxBytes, truncated: true };
+    }
+    bytes += step.value.byteLength;
+    var piece = decoder.decode(step.value, { stream: true });
+    text += piece;
+    if (watch && watch(piece)) {
+      reader.cancel().catch(function () {});
+      return { text: text, bytes: bytes, truncated: false };
+    }
+  }
+}
+
+function backoff(n) {
+  return new Promise(function (r) { setTimeout(r, Math.min(2000, 250 * Math.pow(2, n - 1))); });
+}
+
+/**
+ * Calls attempt(n) until one returns a response or maxAttempts are used,
+ * waiting between failures. → { ...response, attempt, attemptLog } or { failure, attemptLog }
+ */
+export async function runAttempts(maxAttempts, attempt, wait) {
+  wait = wait || backoff;
+  var attemptLog = [];
+  var last = null;
+  for (var n = 1; n <= maxAttempts; n++) {
+    last = await attempt(n);
+    if (last.response) {
+      attemptLog.push({ n: n, outcome: 'response', status: last.status, ms: last.ms });
+      return Object.assign({}, last, { attempt: n, attemptLog: attemptLog });
+    }
+    attemptLog.push({ n: n, outcome: last.errorType, status: null, ms: last.ms });
+    if (last.errorType === 'cancelled') break;
+    if (n < maxAttempts) await wait(n);
+  }
+  return { failure: last, attemptLog: attemptLog };
+}
+
+function baseDiag(req, colo, attemptLog) {
+  return { attemptLog: attemptLog, colo: colo, targetHost: req.target.hostname, timeoutMs: req.timeoutMs, retriesSkipped: req.retriesSkipped };
+}
+
+export function successEnvelope(req, colo, r) {
+  return {
+    status: 200,
+    json: {
+      status: r.status,
+      headers: r.headers,
+      body: r.body,
+      diag: Object.assign({
+        ok: true,
+        errorType: null,
+        errorDetail: null,
+        ttfbMs: r.ttfbMs,
+        bodyMs: r.bodyMs,
+        totalMs: r.ms,
+        bodyBytes: r.bodyBytes,
+        truncated: r.truncated,
+        attempts: r.attempt,
+      }, baseDiag(req, colo, r.attemptLog)),
+    },
+  };
+}
+
+/** All attempts failed — a transport failure, not an HTTP status */
+export function failureEnvelope(req, colo, r) {
+  var err = r.failure;
+  return {
+    status: 200,
+    json: {
+      status: 0,
+      headers: {},
+      body: JSON.stringify({ jsonrpc: '2.0', error: { code: -32001, message: err.errorDetail }, id: null }),
+      diag: Object.assign({
+        ok: false,
+        errorType: err.errorType,
+        errorDetail: err.errorDetail,
+        ttfbMs: null,
+        bodyMs: null,
+        totalMs: err.ms,
+        bodyBytes: null,
+        truncated: false,
+        attempts: r.attemptLog.length,
+      }, baseDiag(req, colo, r.attemptLog)),
+    },
+  };
 }
 
 /**
  * @param {object} payload  parsed proxy request from the UI
  * @param {object} env
  * @param {Function} env.fetch          fetch implementation (global fetch in every host)
- * @param {string[]} [env.allowTargets] the operator's target list (see target-policy.js); env.allowedOrigins is the old name
- * @param {boolean} [env.allowAnyPublic] what an empty list means: any public target (default) or none (the Worker)
+ * @param {string[]} [env.allowedOrigins] allowed targets: origins, or hostnames (deprecated form); empty = any
+ * @param {number} [env.maxTimeoutMs]  operator ceiling for timeoutMs (default MAX_TIMEOUT_MS)
+ * @param {number} [env.maxRetries]    operator ceiling for retries (default MAX_RETRIES)
  * @param {string|null} [env.colo]      where this proxy instance runs (diagnostics only)
+ * @param {number} [env.maxResponseBytes] body cap; defaults to DEFAULT_MAX_RESPONSE_BYTES
+ * @param {AbortSignal} [env.signal]    aborted when the caller goes away: stops the fetch and any retry
  */
 export async function proxyMcp(payload, env) {
   env = env || {};
+  var req = readRequest(payload || {}, limitsOf(env));
+  if (!req.url) return badRequest("Missing 'url' in request");
+  var target = validateTarget(req.url, env.allowedOrigins || []);
+  if (target.error) return target.error;
+  req.target = target.url;
+  var headerError = validateHeaders(req.headers);
+  if (headerError) return headerError;
+  req.outHeaders = buildOutHeaders(req.headers, req.method, req.purpose);
   var doFetch = env.fetch || fetch;
-  var policy = { allow: env.allowTargets || env.allowedOrigins || [], allowAnyPublic: env.allowAnyPublic !== false };
+  var result = await runAttempts(req.retries + 1, function () { return attemptOnce(req, doFetch, env.maxResponseBytes, env.signal); });
   var colo = env.colo || null;
-
-  payload = payload || {};
-  var targetUrl = payload.url;
-  var method = String(payload.method || 'POST').toUpperCase();
-  var headers = payload.headers || {};
-  var body = payload.body || null;
-  var timeoutMs = clampInt(payload.timeoutMs, 500, MAX_TIMEOUT_MS, DEFAULT_TIMEOUT_MS);
-  var retries = clampInt(payload.retries, 0, MAX_RETRIES, 0);
-  var purpose = payload.purpose === 'oauth' ? 'oauth' : 'mcp';
-
-  if (!targetUrl) return { status: 400, json: { error: "Missing 'url' in request" } };
-
-  var parsed;
-  try {
-    parsed = new URL(targetUrl);
-  } catch {
-    return { status: 400, json: { error: 'Invalid target URL' } };
-  }
-
-  var check = checkTarget(parsed, policy);
-  if (check) return refused(check);
-
-  var outHeaders = originHeaders(headers, purpose, method);
-
-  var attemptLog = [];
-  var lastErr = null;
-
-  for (var attempt = 1; attempt <= retries + 1; attempt++) {
-    // On Workers the clock advances on I/O, so spans around an awaited fetch are real.
-    var t0 = Date.now();
-    var controller = new AbortController();
-    var timedOut = false;
-    var timer = setTimeout(function () { timedOut = true; controller.abort(); }, timeoutMs);
-
-    try {
-      var fetched = await fetchChecked(doFetch, parsed, {
-        method: method,
-        headers: outHeaders,
-        body: (method === 'GET' || method === 'HEAD') ? null : body,
-        signal: controller.signal,
-      }, policy);
-      if (fetched.refusal) {
-        clearTimeout(timer);
-        return fetched.refusal;      // a policy answer, not a transport failure: never retried
-      }
-      var resp = fetched.resp;
-
-      // fetch resolves once response headers arrive — time to first byte
-      var tHeaders = Date.now();
-      var respBody = await resp.text();
-      var tEnd = Date.now();
-      clearTimeout(timer);
-
-      var respHeaders = {};
-      resp.headers.forEach(function (val, key) { respHeaders[key] = val; });
-
-      attemptLog.push({ n: attempt, outcome: 'response', status: resp.status, ms: tEnd - t0 });
-
-      return {
-        status: 200,
-        json: {
-          status: resp.status,
-          headers: respHeaders,
-          body: respBody,
-          diag: {
-            ok: true,
-            errorType: null,
-            errorDetail: null,
-            ttfbMs: tHeaders - t0,
-            bodyMs: tEnd - tHeaders,
-            totalMs: tEnd - t0,
-            attempts: attempt,
-            attemptLog: attemptLog,
-            colo: colo,
-            targetHost: parsed.hostname,
-            timeoutMs: timeoutMs,
-            redirects: fetched.redirects,
-          },
-        },
-      };
-    } catch (err) {
-      clearTimeout(timer);
-      // The host refused to connect (a name that resolves to a special-purpose address): a policy answer
-      if (err && err.code === REFUSED_CODE) return refused({ error: err.message, hint: err.hint });
-      var ms = Date.now() - t0;
-      var isTimeout = timedOut || (err && err.name === 'AbortError');
-      lastErr = {
-        errorType: isTimeout ? 'timeout' : 'network',
-        errorDetail: isTimeout
-          ? ('No response within ' + timeoutMs + 'ms')
-          : ((err && err.message) ? err.message : 'Network failure reaching origin'),
-        ms: ms,
-      };
-      attemptLog.push({ n: attempt, outcome: lastErr.errorType, status: null, ms: ms });
-
-      if (attempt <= retries) {
-        await new Promise(function (r) { setTimeout(r, Math.min(2000, 250 * Math.pow(2, attempt - 1))); });
-      }
-    }
-  }
-
-  // All attempts failed — a transport failure, not an HTTP status
-  return {
-    status: 200,
-    json: {
-      status: 0,
-      headers: {},
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        error: { code: -32001, message: lastErr ? lastErr.errorDetail : 'Request failed' },
-        id: null,
-      }),
-      diag: {
-        ok: false,
-        errorType: lastErr ? lastErr.errorType : 'network',
-        errorDetail: lastErr ? lastErr.errorDetail : 'Request failed',
-        ttfbMs: null,
-        bodyMs: null,
-        totalMs: lastErr ? lastErr.ms : null,
-        attempts: retries + 1,
-        attemptLog: attemptLog,
-        colo: colo,
-        targetHost: parsed.hostname,
-        timeoutMs: timeoutMs,
-      },
-    },
-  };
+  return result.failure ? failureEnvelope(req, colo, result) : successEnvelope(req, colo, result);
 }
