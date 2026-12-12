@@ -398,9 +398,20 @@ function showProbeTip(ev, i) {
 function hideTip() { document.getElementById('vizTooltip').hidden = true; }
 
 /* ── Export ── */
-/** Text safe inside a Markdown table cell: backslashes first, then pipes */
+/** Text safe inside a Markdown table cell: collapse newlines, backslashes first, then pipes */
 function mdCell(s) {
-  return String(s).replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
+  return String(s == null ? '' : s).replace(/\r?\n/g, ' ').replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
+}
+
+function sanitizeExportUrl(raw) {
+  if (!raw) return '(none)';
+  try {
+    var u = new URL(raw);
+    u.username = ''; u.password = ''; u.search = ''; u.hash = '';
+    return u.toString();
+  } catch(e) {
+    return String(raw).split('?')[0].split('#')[0];
+  }
 }
 
 function exportReport() {
@@ -409,7 +420,7 @@ function exportReport() {
   var L = [];
   L.push('# MCP Diagnostic Report');
   L.push('');
-  L.push('- Target: ' + (state.serverUrl || '(none)'));
+  L.push('- Target: ' + sanitizeExportUrl(state.serverUrl));
   L.push('- Transport: ' + state.transport);
   L.push('- Generated: ' + new Date().toISOString());
   L.push('- Window: ' + s.total + ' samples, ' + fmtClock(diag.probes[0].t) + ' to ' + fmtClock(diag.probes[diag.probes.length-1].t));
@@ -448,7 +459,7 @@ function exportReport() {
   L.push('## Raw JSON');
   L.push('');
   L.push('\u0060\u0060\u0060json');
-  L.push(JSON.stringify({ target: state.serverUrl, transport: state.transport, stats: s, probes: diag.probes }, null, 2));
+  L.push(JSON.stringify({ target: sanitizeExportUrl(state.serverUrl), transport: state.transport, stats: s, probes: diag.probes }, null, 2));
   L.push('\u0060\u0060\u0060');
 
   var blob = new Blob([L.join('\n')], { type: 'text/markdown' });

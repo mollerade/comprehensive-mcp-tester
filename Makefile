@@ -66,7 +66,7 @@ check: test trace readme links versions build
 
 lint: readme
 	@$(NPM) run lint
-	@npx --yes markdownlint-cli2 "**/*.md"
+	@if [ -x tools/lint/node_modules/.bin/markdownlint-cli2 ]; then tools/lint/node_modules/.bin/markdownlint-cli2 "**/*.md"; else echo "markdownlint-cli2 not installed; run CI Docs lint or install locally"; fi
 	@if command -v codespell >/dev/null 2>&1; then codespell; else echo "codespell not installed (pip install codespell); spelling not checked"; fi
 
 dev:

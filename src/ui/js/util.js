@@ -9,6 +9,23 @@ function oauthBearerHeader() {
   }
   return 'Bearer ' + auth.token.access_token;
 }
+function onAuthBroadcast(ev) {
+  if (!ev.data || ev.data.type !== 'mcp-tester-oauth' || !auth.pending) return;
+  handleAuthResponse(parseQuery(ev.data.search));
+}
+function sendPopupResult(search) {
+  if (window.opener && !window.opener.closed) {
+    window.opener.postMessage({ type: 'mcp-tester-oauth', search: search }, location.origin);
+    return true;
+  }
+  if (typeof BroadcastChannel === 'function') {
+    var ch = new BroadcastChannel('mcp-tester-oauth');
+    ch.postMessage({ type: 'mcp-tester-oauth', search: search });
+    ch.close();
+    return true;
+  }
+  return false;
+}
 function showToast(msg, kind) {
   var wrap = document.getElementById('toastWrap');
   var el = document.createElement('div');

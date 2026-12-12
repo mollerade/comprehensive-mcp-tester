@@ -25,17 +25,14 @@ import { realpathSync } from 'node:fs';
 import { proxyMcp, parseAllowedOrigins } from '../core/proxy.js';
 import { parseConfig, describeConfig, CONFIG_VARS } from '../core/config.js';
 import { clientMetadataDocument, CLIENT_METADATA_PATH, CALLBACK_PATH } from '../core/oauth-client.js';
-import { CONTENT_SECURITY_POLICY } from '../core/security-headers.js';
+import { CONTENT_SECURITY_POLICY, baseHeaders } from '../core/security-headers.js';
 import { assembleHtml } from '../ui/assemble.js';
 
 const MAX_BODY_BYTES = 1024 * 1024;
 const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]', '::1'];
 
 function send(res, status, headers, body) {
-  res.writeHead(status, Object.assign({
-    'X-Content-Type-Options': 'nosniff',
-    'Referrer-Policy': 'no-referrer',
-  }, headers));
+  res.writeHead(status, baseHeaders(headers));
   res.end(body);
 }
 /** The detail stays in the terminal, not in the response */

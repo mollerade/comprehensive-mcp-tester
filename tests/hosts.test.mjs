@@ -456,3 +456,31 @@ test('Worker: settings are validated, and a bad one is named in a JSON 500 on /p
   const blocked = await worker.fetch(new Request('https://w.dev/proxy', { method: 'POST', body: initPayload(mock.url) }), { MCP_TESTER_ALLOWED_TARGETS: 'https://x.com' });
   assert.equal(blocked.status, 403);
 });
+
+test('AC-SEC-HARDEN-01: Same headers everywhere', async () => {
+  const expected = ['x-content-type-options', 'referrer-policy', 'permissions-policy', 'cache-control'];
+  const srv = createServer({ allowedOrigins: '', allowedHosts: '' });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const nodeBase = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    for (const path of ['/', '/oauth/callback', '/oauth/client-metadata.json', '/missing']) {
+      const nr = await fetch(nodeBase + path);
+      for (const h of expected) assert.ok(nr.headers.get(h), 'Node ' + path + ' missing ' + h);
+    }
+    const np = await fetch(nodeBase + '/proxy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    for (const h of expected) assert.ok(np.headers.get(h), 'Node /proxy missing ' + h);
+  } finally {
+    await new Promise((r) => srv.close(r));
+  }
+
+  let handler;
+  vm.runInContext(build({ write: false }).sw, vm.createContext({
+    addEventListener: (t, fn) => { handler = fn; }, Request, Response, Headers, URL, fetch, AbortController, TextDecoder, setTimeout, clearTimeout, Date, JSON, console,
+  }), { filename: 'worker.js' });
+  for (const path of ['/', '/oauth/callback', '/oauth/client-metadata.json', '/missing']) {
+    const wr = await new Promise((resolve) => handler({ request: new Request('https://w.dev' + path), respondWith: resolve }));
+    for (const h of expected) assert.ok(wr.headers.get(h), 'Worker ' + path + ' missing ' + h);
+  }
+  const wp = await new Promise((resolve) => handler({ request: new Request('https://w.dev/proxy', { method: 'POST', body: '{}' }), respondWith: resolve }));
+  for (const h of expected) assert.ok(wp.headers.get(h), 'Worker /proxy missing ' + h);
+});
