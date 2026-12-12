@@ -19,12 +19,13 @@
  * an unexpected error is logged and answered with a JSON 500, not Cloudflare's 1101 page.
  */
 import { proxyMcp } from '../core/proxy.js';
+import { logProxyCall } from '../core/proxy-log.js';
 import { runComplianceCheck } from '../core/compliance/run.js';
-import { parseConfig } from '../core/config.js';
+import { parseConfig, describeConfig } from '../core/config.js';
 import { clientMetadataDocument, CLIENT_METADATA_PATH, CALLBACK_PATH } from '../core/oauth-client.js';
 import { CONTENT_SECURITY_POLICY, baseHeaders } from '../core/security-headers.js';
 
-/* global HTML */
+/* global HTML, VERSION */
 
 export async function handleRequest(request, env) {
   try {
@@ -36,25 +37,29 @@ export async function handleRequest(request, env) {
   }
 }
 
+function isUiPage(method, pathname) {
+  return method === 'GET' && (pathname === '/' || pathname === '' || pathname === CALLBACK_PATH);
+}
+
+function serveHealthz(env) {
+  var settings = workerConfig(env);
+  var version = typeof VERSION !== 'undefined' ? VERSION : 'unknown';
+  return cfJson(200, { ok: true, version: version, policy: describeConfig(settings.config) });
+}
+
 var POST_ROUTES = { '/proxy': proxyMcp, '/compliance': runComplianceCheck };
 
 async function route(request, env) {
   var url = new URL(request.url);
-
-  if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '' || url.pathname === CALLBACK_PATH)) {
+  if (isUiPage(request.method, url.pathname)) {
     return new Response(HTML, { headers: baseHeaders({ 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': CONTENT_SECURITY_POLICY }) });
   }
-
-  if (request.method === 'GET' && url.pathname === CLIENT_METADATA_PATH) {
-    return cfJson(200, clientMetadataDocument(url.origin));
-  }
-
+  if (request.method === 'GET' && url.pathname === '/healthz') return serveHealthz(env);
+  if (request.method === 'GET' && url.pathname === CLIENT_METADATA_PATH) return cfJson(200, clientMetadataDocument(url.origin));
   var postRun = request.method === 'POST' ? POST_ROUTES[url.pathname] : null;
   if (postRun) return servePost(request, url, env, postRun);
-
   // No CORS grants: preflights from other origins get no Access-Control headers and fail
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: baseHeaders() });
-
   return new Response('Not found', { status: 404, headers: baseHeaders({ 'Content-Type': 'text/plain' }) });
 }
 
@@ -94,6 +99,7 @@ async function servePost(request, url, env, run) {
     // Aborts when the browser goes away; workerd fires it only with the enable_request_signal compatibility flag
     signal: request.signal,
   });
+  if (run === proxyMcp) logProxyCall(payload, result, request.headers.get('cf-ray') || null, console.log);
   return cfJson(result.status, result.json);
 }
 

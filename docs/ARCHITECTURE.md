@@ -6,17 +6,20 @@ How MCP Tester is put together, for contributors. For using it, see the [README]
 
 ```text
 src/
-  core/proxy.js         MCP proxy: timeouts, retries, timing, Accept repair. No platform code.
-  core/oauth-client.js  The tester's OAuth client metadata document (CIMD) and callback path
-  core/compliance/      Spec compliance rule engine, catalogue and rules (pure: no network, no clock)
-  hosts/cloudflare.js   Cloudflare adapter  → built into dist/worker.js and dist/worker.mjs
-  hosts/node-server.js  Local adapter (plain node:http, no dependencies)
-  ui/index.html         Page shell with @inline-css / @inline-js markers
-  ui/styles.css         All styles, light and dark themes as tokens
-  ui/js/*.js            Client code by concern; load order in js/ORDER.json
-  ui/assemble.js        Inlines CSS + JS into one self-contained HTML page
-scripts/build.mjs       Zero-dependency build → dist/
-scripts/                Repository tooling (traceability and README checks)
+  core/proxy.js            MCP proxy: timeouts, retries, timing, Accept repair. No platform code.
+  core/proxy-log.js        Structured JSON access-log formatter (no headers or bodies).
+  core/config.js           Shared operator configuration parser and policy summary.
+  core/security-headers.js Shared Content-Security-Policy and baseHeaders() for both hosts.
+  core/oauth-client.js     The tester's OAuth client metadata document (CIMD) and callback path
+  core/compliance/         Spec compliance rule engine, catalogue and rules (pure: no network, no clock)
+  hosts/cloudflare.js      Cloudflare adapter  → built into dist/worker.js and dist/worker.mjs
+  hosts/node-server.js     Local adapter (plain node:http, gzip/cache, /healthz, SIGTERM drain)
+  ui/index.html            Page shell with @inline-css / @inline-js markers
+  ui/styles.css            All styles, light and dark themes as tokens (system fonts)
+  ui/js/*.js               Client code by concern; load order in js/ORDER.json
+  ui/assemble.js           Inlines CSS + JS into one self-contained HTML page
+scripts/build.mjs          Zero-dependency build + 512 KB Worker size budget → dist/
+scripts/                   Repository tooling (traceability, README, links, versions, CI summary)
 tests/                  node:test suites + a mock MCP server fixture
 docs/acceptance/        Acceptance criteria as Gherkin scenarios
 ```

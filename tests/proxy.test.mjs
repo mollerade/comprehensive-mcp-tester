@@ -167,7 +167,7 @@ test('AC-PROXY-PIPE-01: behaviour unchanged', async () => {
   assert.deepEqual(await proxyMcp({}, { fetch: refused }), { status: 400, json: { error: "Missing 'url' in request" } });
   assert.deepEqual(await proxyMcp({ url: 'nope' }, { fetch: refused }), { status: 400, json: { error: 'Invalid target URL' } });
   assert.deepEqual(await proxyMcp({ url: 'https://x.example/' }, { fetch: refused, allowedOrigins: ['y.example'] }),
-    { status: 403, json: { error: 'Target domain not in allowlist (MCP_TESTER_ALLOWED_TARGETS)', allowed: ['y.example'], hint: 'Add this target to MCP_TESTER_ALLOWED_TARGETS.' } });
+    { status: 403, json: { error: 'Target origin is not in MCP_TESTER_ALLOWED_TARGETS. Add this origin to MCP_TESTER_ALLOWED_TARGETS to allow it.', allowed: ['y.example'] } });
 
   const sent = [];
   await proxyMcp({ url: 'https://mcp.example/mcp', method: 'get', body: 'dropped' }, { fetch: async (u, i) => { sent.push(i); return new Response(''); } });

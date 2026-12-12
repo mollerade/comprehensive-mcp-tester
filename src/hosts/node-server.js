@@ -20,14 +20,33 @@
  *   - requires Content-Type: application/json (forces a CORS preflight, which it never grants)
  */
 import http from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
-import { realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { proxyMcp, parseAllowedOrigins } from '../core/proxy.js';
+import { logProxyCall } from '../core/proxy-log.js';
 import { runComplianceCheck } from '../core/compliance/run.js';
 import { parseConfig, describeConfig, CONFIG_VARS } from '../core/config.js';
 import { clientMetadataDocument, CLIENT_METADATA_PATH, CALLBACK_PATH } from '../core/oauth-client.js';
 import { CONTENT_SECURITY_POLICY, baseHeaders } from '../core/security-headers.js';
 import { assembleHtml } from '../ui/assemble.js';
+
+const APP_VERSION = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'package.json'), 'utf8')).version;
+const DEV_MODE = process.env.npm_lifecycle_event === 'dev' || process.env.NODE_ENV === 'development';
+let cachedHtml = null;
+let cachedGzip = null;
+
+function pagePayload() {
+  if (DEV_MODE || !cachedHtml) {
+    const html = assembleHtml();
+    cachedHtml = Buffer.from(html, 'utf8');
+    cachedGzip = gzipSync(cachedHtml);
+  }
+  return { raw: cachedHtml, gzip: cachedGzip };
+}
 
 const MAX_BODY_BYTES = 1024 * 1024;
 const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]', '::1'];
@@ -81,6 +100,12 @@ function readJsonPayload(raw) {
   catch { return { ok: false }; }
 }
 
+function finishPost(res, ctx, payload, result) {
+  if (ctx.run === proxyMcp) logProxyCall(payload, result, randomUUID(), ctx.log);
+  if (res.destroyed) return undefined;
+  return sendJson(res, result.status, result.json);
+}
+
 /** POST /proxy and /compliance: same-origin JSON only; aborted if the browser goes away */
 async function serveProxy(req, res, hostHeader, ctx) {
   const origin = req.headers.origin;
@@ -106,8 +131,24 @@ async function serveProxy(req, res, hostHeader, ctx) {
   const gone = new AbortController();
   res.on('close', () => { if (!res.writableFinished) gone.abort(); });
   const result = await ctx.run(parsed.payload, Object.assign({ fetch: ctx.fetch, colo: 'local', signal: gone.signal }, ctx.limits));
-  if (res.destroyed) return undefined;
-  return sendJson(res, result.status, result.json);
+  return finishPost(res, ctx, parsed.payload, result);
+}
+
+function servePage(req, res) {
+  const page = pagePayload();
+  const useGzip = String(req.headers['accept-encoding'] || '').includes('gzip');
+  const headers = { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': CONTENT_SECURITY_POLICY, 'Vary': 'Accept-Encoding' };
+  if (useGzip) headers['Content-Encoding'] = 'gzip';
+  return send(res, 200, headers, useGzip ? page.gzip : page.raw);
+}
+
+function serveHealthz(res, config, limits) {
+  const effective = Object.assign({}, config, { allowedTargets: limits.allowedOrigins });
+  return sendJson(res, 200, { ok: true, version: APP_VERSION, policy: describeConfig(effective) });
+}
+
+function isPagePath(method, pathname) {
+  return method === 'GET' && (pathname === '/' || pathname === CALLBACK_PATH);
 }
 
 /**
@@ -116,6 +157,7 @@ async function serveProxy(req, res, hostHeader, ctx) {
  * @param {string} [opts.allowedOrigins]  comma list of allowed targets, overriding the config's (tests)
  * @param {string} [opts.allowedHosts]    comma list of extra Host header values
  * @param {Function} [opts.fetch]         fetch implementation (tests)
+ * @param {Function} [opts.log]           structured proxy log sink (tests)
  */
 export function createServer(opts = {}) {
   const config = opts.config || parseConfig(process.env).config;
@@ -125,6 +167,7 @@ export function createServer(opts = {}) {
   };
   const extraHosts = parseAllowedOrigins(opts.allowedHosts ?? process.env.MCP_TESTER_ALLOWED_HOSTS);
   const doFetch = opts.fetch || fetch;
+  const log = opts.log || console.log;
 
   const hostAllowed = (hostHeader) => {
     if (!hostHeader) return false;
@@ -142,16 +185,16 @@ export function createServer(opts = {}) {
       const url = new URL(req.url, 'http://' + hostHeader);
 
       // The OAuth callback is the same page: it hands the result to the window that opened it
-      if (req.method === 'GET' && (url.pathname === '/' || url.pathname === CALLBACK_PATH)) {
-        return send(res, 200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': CONTENT_SECURITY_POLICY }, assembleHtml());
-      }
+      if (isPagePath(req.method, url.pathname)) return servePage(req, res);
+
+      if (req.method === 'GET' && url.pathname === '/healthz') return serveHealthz(res, config, limits);
 
       if (req.method === 'GET' && url.pathname === CLIENT_METADATA_PATH) {
         return sendJson(res, 200, clientMetadataDocument('http://' + hostHeader));
       }
 
       const postRun = req.method === 'POST' ? POST_ROUTES.get(url.pathname) : null;
-      if (postRun) return serveProxy(req, res, hostHeader, { fetch: doFetch, limits, run: postRun });
+      if (postRun) return serveProxy(req, res, hostHeader, { fetch: doFetch, limits, log, run: postRun });
 
       // No CORS grants: preflights from other origins get no Access-Control headers and fail
       if (req.method === 'OPTIONS') return send(res, 204, {}, '');
@@ -211,6 +254,12 @@ if (isMain() && process.argv.includes('--help')) {
     else console.error(err);
     process.exit(1);
   });
+  const shutdown = () => {
+    const timer = setTimeout(() => process.exit(0), 5000);
+    if (timer.unref) timer.unref();
+    server.close(() => { clearTimeout(timer); process.exit(0); });
+  };
+  process.on('SIGTERM', shutdown);
   server.listen(port, host, () => {
     const shown = host === '0.0.0.0' ? 'localhost' : host;
     console.log([

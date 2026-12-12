@@ -56,7 +56,7 @@ export function platformViolations(dir) {
 
 /** Core sources concatenated into the Worker, dependencies first */
 const CORE_FILES = [
-  'src/core/target-policy.js', 'src/core/proxy.js', 'src/core/config.js', 'src/core/oauth-client.js', 'src/core/security-headers.js',
+  'src/core/target-policy.js', 'src/core/proxy.js', 'src/core/proxy-log.js', 'src/core/config.js', 'src/core/oauth-client.js', 'src/core/security-headers.js',
   'src/core/compliance/rules/version.js', 'src/core/compliance/collect-auth.js', 'src/core/compliance/collect.js', 'src/core/compliance/rules/helpers.js',
   'src/core/compliance/rules/json-schema.js', 'src/core/compliance/rules/jsonrpc.js', 'src/core/compliance/rules/transport.js',
   'src/core/compliance/rules/lifecycle.js', 'src/core/compliance/rules/results.js', 'src/core/compliance/rules/tools.js',
@@ -101,8 +101,10 @@ function banner(format) {
   ].join('\n');
 }
 
+export const DEFAULT_MAX_WORKER_BYTES = 512 * 1024;
+
 /** The build's checks on its own output; throws on the first failure, before anything is written */
-function selfCheck(html, sw, mod) {
+function selfCheck(html, sw, mod, maxWorkerBytes = DEFAULT_MAX_WORKER_BYTES) {
   const roundTrip = vm.runInNewContext(toTemplateLiteral(html));
   if (roundTrip !== html) throw new Error('HTML template literal does not round-trip');
   new vm.Script(sw, { filename: 'worker.js' });                    // throws on syntax error
@@ -110,17 +112,20 @@ function selfCheck(html, sw, mod) {
   if ((mod.match(/^export\s/gm) || []).length !== 1) throw new Error('worker.mjs must have exactly one export');
   for (const [name, text] of [['worker.js', sw], ['worker.mjs', mod]]) {
     if (!text.split('\n')[0].includes('v' + pkg.version)) throw new Error(name + ' must name v' + pkg.version + ' on its first line');
+    const bytes = Buffer.byteLength(text);
+    if (bytes > maxWorkerBytes) throw new Error(`${name} is ${bytes} bytes, over the ${maxWorkerBytes}-byte budget`);
   }
 }
 
-export function build({ write = true, coreDir = join(ROOT, 'src', 'core') } = {}) {
+export function build({ write = true, coreDir = join(ROOT, 'src', 'core'), maxWorkerBytes = DEFAULT_MAX_WORKER_BYTES } = {}) {
   const platform = platformViolations(coreDir);
   if (platform.length) throw new Error('src/core must stay platform-free:\n  ' + platform.join('\n  '));
   const html = assembleHtml();
   const core = CORE_FILES
     .map((f) => stripModuleSyntax(readFileSync(join(ROOT, f), 'utf8'))).join('\n');
   const host = stripModuleSyntax(readFileSync(join(ROOT, 'src/hosts/cloudflare.js'), 'utf8'));
-  const htmlConst = 'const HTML = ' + toTemplateLiteral(html) + ';\n\n';
+  const htmlConst = 'const HTML = ' + toTemplateLiteral(html) + ';\n' +
+    'const VERSION = ' + JSON.stringify(pkg.version) + ';\n\n';
 
   const sw = banner('sw') + htmlConst + core + '\n' + host + '\n' +
     'addEventListener("fetch", function (event) {\n' +
@@ -138,7 +143,7 @@ export function build({ write = true, coreDir = join(ROOT, 'src', 'core') } = {}
     '  },\n' +
     '};\n';
 
-  selfCheck(html, sw, mod);
+  selfCheck(html, sw, mod, maxWorkerBytes);
 
   if (write) {
     mkdirSync(DIST, { recursive: true });

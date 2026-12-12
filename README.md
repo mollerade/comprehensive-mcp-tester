@@ -235,7 +235,7 @@ CI runs the tests, the traceability check and the build on Node 22 and 24, and a
 Report vulnerabilities privately through GitHub, as [`SECURITY.md`](SECURITY.md) describes; never in a public issue.
 
 - **The local server is not an open proxy.** It binds to loopback. It rejects unknown `Host` headers, which blocks DNS rebinding, and it rejects `/proxy` calls from other origins. It also requires `Content-Type: application/json`, so no other web page you visit can use it to reach internal systems.
-- **The Cloudflare Worker is public.** Other web pages can't drive it: since 0.10.0, `/proxy` rejects foreign origins and sends no CORS grants. But anyone with its URL can still open it. Before using it with credentials:
+- **The Cloudflare Worker is public.** Other web pages can't drive it: `/proxy` rejects foreign origins and sends no CORS grants. But anyone with its URL can still open it. Before using it with credentials (see [Operations](docs/OPERATIONS.md)):
   - Set `MCP_TESTER_ALLOWED_TARGETS` to your MCP server and authorization server origins.
   - Put Cloudflare Access in front of it.
   - Add a bypass for `/oauth/client-metadata.json`, so authorization servers can fetch the client metadata document.
