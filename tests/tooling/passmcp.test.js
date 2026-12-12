@@ -8,7 +8,9 @@ import { passmcpArgs } from '../../scripts/check-passmcp.mjs';
 
 test('AC-QA-PASSMCP-01: passmcp helper and documentation are ready without JS runtime deps', () => {
   const doc = readFileSync(new URL('../../docs/PASSMCP.md', import.meta.url), 'utf8');
-  assert.ok(doc.includes('https://github.com/sebastienrousseau/passmcp'));
+  const link = doc.match(/\[`passmcp`\]\(([^)]+)\)/);
+  assert.ok(link, 'docs/PASSMCP.md must link passmcp');
+  assert.equal(link[1], 'https://github.com/sebastienrousseau/passmcp');
   assert.ok(doc.includes('passmcp check'));
   assert.ok(doc.includes('passmcp attest'));
   assert.ok(doc.includes('passmcp verify'));
