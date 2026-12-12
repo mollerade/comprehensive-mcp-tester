@@ -31,6 +31,8 @@ import { logProxyCall } from '../core/proxy-log.js';
 import { parseConfig, describeConfig, CONFIG_VARS } from '../core/config.js';
 import { clientMetadataDocument, CLIENT_METADATA_PATH, CALLBACK_PATH } from '../core/oauth-client.js';
 import { CONTENT_SECURITY_POLICY, baseHeaders } from '../core/security-headers.js';
+import { runCompliance } from '../core/compliance/engine.js';
+import { COMPLIANCE_CATALOGUE } from '../core/compliance/catalogue.js';
 import { assembleHtml } from '../ui/assemble.js';
 
 const APP_VERSION = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'package.json'), 'utf8')).version;
@@ -122,6 +124,21 @@ async function serveProxy(req, res, hostHeader, ctx) {
   return sendJson(res, result.status, result.json);
 }
 
+async function serveCompliance(req, res, hostHeader) {
+  const origin = req.headers.origin;
+  if (origin && origin !== 'http://' + hostHeader && origin !== 'https://' + hostHeader) {
+    return sendJson(res, 403, { error: 'Cross-origin requests to /compliance are not allowed' });
+  }
+  if (!String(req.headers['content-type'] || '').toLowerCase().includes('application/json')) {
+    return sendJson(res, 415, { error: 'Content-Type must be application/json' });
+  }
+  let payload;
+  try { payload = JSON.parse(await readBody(req)); }
+  catch { return sendJson(res, 400, { error: 'Invalid JSON in compliance request body' }); }
+  const report = runCompliance(COMPLIANCE_CATALOGUE, payload || {});
+  return sendJson(res, 200, Object.assign({ schemaVersion: 1 }, report));
+}
+
 function servePage(req, res) {
   const page = pagePayload();
   const useGzip = String(req.headers['accept-encoding'] || '').includes('gzip');
@@ -133,6 +150,12 @@ function servePage(req, res) {
 function serveHealthz(res, config, limits) {
   const effective = Object.assign({}, config, { allowedTargets: limits.allowedOrigins });
   return sendJson(res, 200, { ok: true, version: APP_VERSION, policy: describeConfig(effective) });
+}
+
+function dispatchPost(req, res, pathname, hostHeader, ctx) {
+  if (pathname === '/proxy') return serveProxy(req, res, hostHeader, ctx);
+  if (pathname === '/compliance') return serveCompliance(req, res, hostHeader);
+  return send(res, 404, { 'Content-Type': 'text/plain' }, 'Not found');
 }
 
 function isPagePath(method, pathname) {
@@ -181,7 +204,7 @@ export function createServer(opts = {}) {
         return sendJson(res, 200, clientMetadataDocument('http://' + hostHeader));
       }
 
-      if (req.method === 'POST' && url.pathname === '/proxy') return serveProxy(req, res, hostHeader, { fetch: doFetch, limits, log });
+      if (req.method === 'POST') return dispatchPost(req, res, url.pathname, hostHeader, { fetch: doFetch, limits, log });
 
       // No CORS grants: preflights from other origins get no Access-Control headers and fail
       if (req.method === 'OPTIONS') return send(res, 204, {}, '');

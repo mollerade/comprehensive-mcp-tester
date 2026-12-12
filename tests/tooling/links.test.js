@@ -5,7 +5,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +30,14 @@ test('every relative link and anchor in the repository resolves', () => {
 });
 
 test('AC-DOCS-OPS-01: Docs build clean', () => {
+  assert.deepEqual(brokenLinks(ROOT), []);
+});
+
+test('AC-SPEC-ADR-01: ADR recorded', () => {
+  const readme = readFileSync(join(ROOT, 'docs/adr/README.md'), 'utf8');
+  const mkdocs = readFileSync(join(ROOT, 'docs/manual/mkdocs.yml'), 'utf8');
+  assert.match(readme, /0009-compliance-grading-on-host\.md/);
+  assert.match(mkdocs, /0009-compliance-grading-on-host\.md/);
   assert.deepEqual(brokenLinks(ROOT), []);
 });
 

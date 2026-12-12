@@ -57,7 +57,7 @@ export function platformViolations(dir) {
 /** Core sources concatenated into the Worker, dependencies first */
 const CORE_FILES = [
   'src/core/proxy.js', 'src/core/proxy-log.js', 'src/core/config.js', 'src/core/oauth-client.js', 'src/core/security-headers.js',
-  'src/core/compliance/rules/version.js', 'src/core/compliance/catalogue.js', 'src/core/compliance/engine.js',
+  'src/core/compliance/rules/version.js', 'src/core/compliance/rules/lifecycle.js', 'src/core/compliance/catalogue.js', 'src/core/compliance/engine.js',
 ];
 
 /** Embed arbitrary text as a JS template literal. */

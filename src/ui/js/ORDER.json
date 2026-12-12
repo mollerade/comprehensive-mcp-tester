@@ -12,5 +12,6 @@
   "log.js",
   "servers.js",
   "escape.js",
+  "compliance.js",
   "main.js"
 ]

@@ -3,7 +3,7 @@ var state = {
   era: null, protocolVersion: null,
   connected: false, connecting: false, rpcId: 0,
   generation: 0,        // bumped on every connect/disconnect; stale responses are dropped
-  tools: [], resources: [], prompts: [], log: [],
+  tools: [], resources: [], prompts: [], log: [], exchanges: [], exchangeSeq: 0,
   activeTab: 'tools', expandedItem: null,
   servers: [], activeServerId: null, serverInfo: null,
   drafts: {}, filters: { tools: '', resources: '', prompts: '' },

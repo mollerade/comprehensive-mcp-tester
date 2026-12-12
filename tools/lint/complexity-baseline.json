@@ -1,7 +1,7 @@
 {
   "src/hosts/node-server.js": {
     "complexity": {
-      "(unnamed #1)": 12
+      "(unnamed #1)": 11
     }
   },
   "src/ui/js/auth.js": {

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MCP Compliance Report",
+  "type": "object",
+  "required": ["schemaVersion", "claimedVersion", "verdict", "counts", "results"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "claimedVersion": { "type": ["string", "null"] },
+    "version": { "type": ["string", "null"] },
+    "bestEffort": { "type": "boolean" },
+    "incomplete": { "type": "boolean" },
+    "probesEnabled": { "type": "boolean" },
+    "verdict": { "enum": ["pass", "warn", "fail"] },
+    "counts": { "type": "object" },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "category", "severity", "specRef", "status"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "category": { "type": "string" },
+          "severity": { "enum": ["fail", "warn"] },
+          "specRef": { "type": "string", "format": "uri" },
+          "status": { "enum": ["pass", "warn", "fail", "error", "skipped", "not-applicable"] },
+          "message": { "type": "string" }
+        }
+      }
+    }
+  }
+}

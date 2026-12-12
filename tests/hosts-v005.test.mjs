@@ -111,3 +111,28 @@ test('AC-OPS-HOUSE-01: Gzip when accepted', async () => {
     await new Promise((r) => srv.close(r));
   }
 });
+
+test('AC-OTEL-TRACE-02: Trace id in the host log', async () => {
+  const lines = [];
+  const srv = createServer({ allowedOrigins: '', allowedHosts: '', log: (l) => lines.push(l) });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
+  try {
+    const res = await fetch(base + '/proxy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        url: mock.url,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', method: 'ping', id: 1, params: { _meta: { traceparent: `00-${traceId}-00f067aa0ba902b7-01` } } }),
+        timeoutMs: 3000,
+      }),
+    });
+    assert.equal(res.status, 200);
+    const parsed = JSON.parse(lines[0]);
+    assert.equal(parsed.traceId, traceId);
+  } finally {
+    await new Promise((r) => srv.close(r));
+  }
+});

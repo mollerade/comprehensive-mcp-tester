@@ -23,6 +23,8 @@ import { logProxyCall } from '../core/proxy-log.js';
 import { parseConfig, describeConfig } from '../core/config.js';
 import { clientMetadataDocument, CLIENT_METADATA_PATH, CALLBACK_PATH } from '../core/oauth-client.js';
 import { CONTENT_SECURITY_POLICY, baseHeaders } from '../core/security-headers.js';
+import { runCompliance } from '../core/compliance/engine.js';
+import { COMPLIANCE_CATALOGUE } from '../core/compliance/catalogue.js';
 
 /* global HTML, VERSION */
 
@@ -45,6 +47,22 @@ function serveHealthz(env) {
   return cfJson(200, { ok: true, version: version, policy: describeConfig(settings.config) });
 }
 
+async function serveCompliance(request, url) {
+  var origin = request.headers.get('Origin');
+  if (origin && origin !== url.origin) return cfJson(403, { error: 'Cross-origin requests to /compliance are not allowed' });
+  var payload;
+  try { payload = await request.json(); }
+  catch { return cfJson(400, { error: 'Invalid JSON in compliance request body' }); }
+  var report = runCompliance(COMPLIANCE_CATALOGUE, payload || {});
+  return cfJson(200, Object.assign({ schemaVersion: 1 }, report));
+}
+
+function dispatchPost(request, url, env) {
+  if (url.pathname === '/proxy') return serveProxy(request, url, env);
+  if (url.pathname === '/compliance') return serveCompliance(request, url);
+  return new Response('Not found', { status: 404, headers: baseHeaders({ 'Content-Type': 'text/plain' }) });
+}
+
 async function route(request, env) {
   var url = new URL(request.url);
   if (isUiPage(request.method, url.pathname)) {
@@ -52,7 +70,7 @@ async function route(request, env) {
   }
   if (request.method === 'GET' && url.pathname === '/healthz') return serveHealthz(env);
   if (request.method === 'GET' && url.pathname === CLIENT_METADATA_PATH) return cfJson(200, clientMetadataDocument(url.origin));
-  if (request.method === 'POST' && url.pathname === '/proxy') return serveProxy(request, url, env);
+  if (request.method === 'POST') return dispatchPost(request, url, env);
   // No CORS grants: preflights from other origins get no Access-Control headers and fail
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: baseHeaders() });
   return new Response('Not found', { status: 404, headers: baseHeaders({ 'Content-Type': 'text/plain' }) });

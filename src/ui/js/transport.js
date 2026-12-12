@@ -45,7 +45,12 @@ function proxyFetch(targetUrl, options) {
    the full envelope so callers can show raw request/response. */
 function buildBody(method, params) {
   var isNotification = method.indexOf('notifications/') === 0;
-  var body = { jsonrpc: '2.0', method: method, params: params || {} };
+  var p = params || {};
+  if (!isNotification && state.era !== 'legacy') {
+    if (!p._meta || typeof p._meta !== 'object') p._meta = {};
+    if (!p._meta.traceparent) p._meta.traceparent = makeTraceparent();
+  }
+  var body = { jsonrpc: '2.0', method: method, params: p };
   if (!isNotification) body.id = ++state.rpcId;
   return body;
 }
@@ -146,10 +151,15 @@ function parseResponseBody(res, requestId) {
   if (ct.indexOf('text/event-stream') !== -1) {
     var messages = parseSSE(res.bodyText);
     var picked = pickSSEResponse(messages, requestId);
-    return { data: picked.response, others: picked.others, sseCount: messages.length };
+    return { data: picked.response, others: picked.others, messages: messages, sseCount: messages.length };
   }
-  try { return { data: JSON.parse(res.bodyText), others: [], sseCount: null }; }
-  catch(e) { return { data: { raw: res.bodyText }, others: [], sseCount: null }; }
+  try {
+    var parsed = JSON.parse(res.bodyText);
+    return { data: parsed, others: [], messages: [parsed], sseCount: null };
+  } catch(e) {
+    var raw = { raw: res.bodyText };
+    return { data: raw, others: [], messages: [raw], sseCount: null };
+  }
 }
 
 function logExtraSseMessages(others, method, status) {
@@ -169,12 +179,13 @@ function isExpectedLegacySignal(source, isErr, transportOk, data) {
   return source === 'detect' && isErr && transportOk && !isModernError(data);
 }
 
-function handleResponse(res, method, source, gen, requestId) {
+function handleResponse(res, method, source, gen, requestId, reqCtx) {
   var parsed = parseResponseBody(res, requestId), data = parsed.data, status = res.status;
   var d = res.diag || {};
   var transportOk = d.ok !== false;
   var isErr = responseIsError(transportOk, data, status);
 
+  if (reqCtx) recordExchange(reqCtx, res, parsed);
   logExtraSseMessages(parsed.others, method, status);
   addLog(isErr ? 'err' : (parsed.sseCount != null ? 'sse' : 'res'), method,
          { body: data, sseEvents: parsed.sseCount }, status, res.headers, res);
@@ -233,9 +244,11 @@ function sendBody(body, source, signal) {
   var method = body.method || 'raw';
   var gen = state.generation;
   applyModernMeta(body);
-  addLog('req', method, { body: body }, null, null, null);
-  return proxyFetch(state.serverUrl, { method: 'POST', headers: requestHeaders(body), body: JSON.stringify(body), signal: signal })
-    .then(function(res) { return handleResponse(res, method, source, gen, body.id); })
+  var hdrs = requestHeaders(body);
+  var reqCtx = { method: method, url: state.serverUrl, headers: hdrs, body: body };
+  addLog('req', method, { body: body, reqHeaders: hdrs }, null, null, null);
+  return proxyFetch(state.serverUrl, { method: 'POST', headers: hdrs, body: JSON.stringify(body), signal: signal })
+    .then(function(res) { return handleResponse(res, method, source, gen, body.id, reqCtx); })
     .then(function(r) {
       var canReinit = state.era === 'legacy' && state.connected && r.status === 404 &&
         method !== 'initialize' && method !== 'notifications/initialized' && !state.reinitializing;

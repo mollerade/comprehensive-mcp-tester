@@ -8,6 +8,14 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 ### Added
 
+- ADR 0009 recording `POST /compliance` on both hosts so the modern ES module compliance engine stays shared across Node, Cloudflare Worker, and future CLI ([#103](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/103)).
+- W3C `traceparent` generated per request in `_meta` and `traceId` logged by `src/core/proxy-log.js` ([#104](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/104)).
+- Unified exchange recorder (`state.exchanges`) keeping request headers, all SSE messages, and timing, with request headers shown in the Log ([#102](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/102)).
+- JSON-RPC, HTTP transport, and legacy/stateless lifecycle compliance rules (`src/core/compliance/rules/lifecycle.js`) with opt-in negative probes ([#10](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/10)).
+- Compliance tab (`POST /compliance`), summary badge and counts, failures-first expandable evidence with `rel="noopener"` spec links, cancel support, `docs/compliance-report.schema.json` JSON export, and Markdown export ([#13](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/13)).
+
+### Added
+
 - Structured JSON proxy access logs (`src/core/proxy-log.js`, no headers or bodies), `GET /healthz` returning `{ ok, version, policy }`, `SIGTERM` graceful drain on the local Node host, and `[observability] enabled = true` in `wrangler.toml` ([#98](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/98)).
 - Operations guide (`docs/OPERATIONS.md`) and refreshed `docs/ARCHITECTURE.md` ([#100](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/100)).
 - Memoised and gzipped HTML responses on the local Node host, a 512 KB Worker bundle size budget in `scripts/build.mjs`, and capped mock call history when run standalone ([#101](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/101)).
