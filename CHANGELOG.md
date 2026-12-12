@@ -6,6 +6,17 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 ## [Unreleased]
 
+### Added
+
+- Structured JSON proxy access logs (`src/core/proxy-log.js`, no headers or bodies), `GET /healthz` returning `{ ok, version, policy }`, `SIGTERM` graceful drain on the local Node host, and `[observability] enabled = true` in `wrangler.toml` ([#98](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/98)).
+- Operations guide (`docs/OPERATIONS.md`) and refreshed `docs/ARCHITECTURE.md` ([#100](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/100)).
+- Memoised and gzipped HTML responses on the local Node host, a 512 KB Worker bundle size budget in `scripts/build.mjs`, and capped mock call history when run standalone ([#101](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/101)).
+
+### Changed
+
+- Proxy HTML responses now report an expired Cloudflare Access session hint, and policy 403 responses name `MCP_TESTER_ALLOWED_TARGETS` ([#99](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/99)).
+- Completes the stabilisation and security epic across v0.0.2 to v0.0.5 ([#81](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/81)).
+
 ## [0.0.4] - 2026-12-12
 
 ### Changed

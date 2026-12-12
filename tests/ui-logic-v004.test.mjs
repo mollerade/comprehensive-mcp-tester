@@ -67,4 +67,12 @@ describe('v0.0.4 hardening', () => {
     assert.ok(CONTENT_SECURITY_POLICY.includes("font-src 'none'"));
     assert.doesNotMatch(CONTENT_SECURITY_POLICY, /https:/);
   });
+
+  test('AC-OPS-ERRORS-01: HTML from the proxy explained', async () => {
+    c.fetch = async () => ({
+      headers: { get: (h) => (h.toLowerCase() === 'content-type' ? 'text/html; charset=utf-8' : null) },
+      json: async () => { throw new Error('unexpected token <'); },
+    });
+    await assert.rejects(() => c.proxyFetch('https://mcp.example/mcp', {}), /Access session/i);
+  });
 });

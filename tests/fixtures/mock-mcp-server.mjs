@@ -203,6 +203,7 @@ async function serveMcp(state, req, res, path, raw, scenario) {
   try { body = JSON.parse(raw); }
   catch { return reply(res, 400, rpcErr(null, -32700, 'Parse error')); }
   state.calls.push({ path, body, headers: req.headers });
+  if (state.maxCalls && state.calls.length > state.maxCalls) state.calls.shift();
   await scenario.handler({
     req, res, body, sessions: state.sessions,
     reply: (status, obj, headers) => reply(res, status, obj, headers),
@@ -232,10 +233,11 @@ async function route(state, req, res, raw) {
   return serveMcp(state, req, res, path, raw, scenario);
 }
 
-export function startMockServer(port = 0, host = '127.0.0.1') {
+export function startMockServer(port = 0, host = '127.0.0.1', { maxCalls = 0 } = {}) {
   const state = {
     sessions: new Set(),
     calls: [],   // every JSON-RPC body received, for assertions
+    maxCalls,
     oauth: {
       clients: new Map([['pre-client', {}], ['cc-client', { secret: 'cc-secret' }]]),
       codes: new Map(), tokens: new Map(),
@@ -275,7 +277,7 @@ export function startMock({ port = 0, host = '127.0.0.1' } = {}) {
 
 if (isMain(import.meta.url)) {
   const port = parseInt(process.env.PORT || '8788', 10);
-  startMockServer(port).then((m) => {
+  startMockServer(port, '127.0.0.1', { maxCalls: 1000 }).then((m) => {
     console.log(`Mock MCP server at ${m.url}`);
     console.log(`Failure modes: ${m.base}/slow  ${m.base}/hang  ${m.base}/fail  ${m.base}/stream`);
     console.log(`2026-07-28 protocol: ${m.base}/modern (stateless only)  ${m.base}/dual (both eras)`);

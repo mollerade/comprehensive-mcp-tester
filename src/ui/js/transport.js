@@ -15,6 +15,10 @@ function proxyFetch(targetUrl, options) {
     }),
     signal: options.signal
   }).then(function(res) {
+    var ct = (res.headers && res.headers.get && res.headers.get('content-type')) || '';
+    if (ct.indexOf('text/html') !== -1) {
+      return Promise.reject(new Error('The proxy returned HTML instead of JSON — your Cloudflare Access session may have expired. Reload the page to sign in again.'));
+    }
     return res.json().then(function(env) {
       var clientMs = Date.now() - clientStart;
       var d = env.diag || {};
