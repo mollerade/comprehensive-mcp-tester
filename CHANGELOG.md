@@ -6,6 +6,8 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 ## [Unreleased]
 
+## [0.0.4] - 2026-12-12
+
 ### Changed
 
 - Replaced Google Fonts `@import` in `src/ui/styles.css` with system font stacks and removed external font/style origins from `CONTENT_SECURITY_POLICY` ([ADR 0008](docs/adr/0008-system-fonts-no-external-origins.md), [#71](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/71)).
@@ -118,7 +120,8 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 - First release: one codebase served as a Cloudflare Worker and a local Node server, with the MCP proxy core, the single-file UI, diagnostics and the health monitor.
 
-[Unreleased]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.3...HEAD
+[Unreleased]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.4...HEAD
+[0.0.4]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.3...v0.0.4
 [0.0.3]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.2...v0.0.3
 [0.0.2]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.1...v0.0.2
 [0.0.1]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/73359a7...v0.0.1
