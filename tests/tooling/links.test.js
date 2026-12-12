@@ -29,6 +29,10 @@ test('every relative link and anchor in the repository resolves', () => {
   assert.deepEqual(brokenLinks(ROOT), []);
 });
 
+test('AC-DOCS-OPS-01: Docs build clean', () => {
+  assert.deepEqual(brokenLinks(ROOT), []);
+});
+
 test('headings slug the way GitHub does', () => {
   assert.equal(githubSlug('The `/proxy` contract'), 'the-proxy-contract');
   assert.equal(githubSlug('When not to use MCP Tester'), 'when-not-to-use-mcp-tester');

@@ -245,6 +245,12 @@ function acceptsBoth(req) {
 
 /** Everything after routing: Accept check, JSON parse, record the call, run the scenario */
 async function serveMcp(state, req, res, path, raw, scenario) {
+  if (req.method === 'DELETE') {
+    const sid = req.headers['mcp-session-id'];
+    if (sid) state.sessions.delete(sid);
+    state.calls.push({ path, method: 'DELETE', body: null, headers: req.headers });
+    return reply(res, 200, { closed: true });
+  }
   if (!acceptsBoth(req)) {
     return reply(res, 406, rpcErr(null, -32000, 'Not Acceptable: Client must accept both application/json and text/event-stream'));
   }
@@ -252,6 +258,7 @@ async function serveMcp(state, req, res, path, raw, scenario) {
   try { body = JSON.parse(raw); }
   catch { return reply(res, 400, rpcErr(null, -32700, 'Parse error')); }
   state.calls.push({ path, body, headers: req.headers });
+  if (state.maxCalls && state.calls.length > state.maxCalls) state.calls.shift();
   await scenario.handler({
     req, res, body, sessions: state.sessions,
     reply: (status, obj, headers) => reply(res, status, obj, headers),
@@ -281,10 +288,11 @@ async function route(state, req, res, raw) {
   return serveMcp(state, req, res, path, raw, scenario);
 }
 
-export function startMockServer(port = 0, host = '127.0.0.1') {
+export function startMockServer(port = 0, host = '127.0.0.1', { maxCalls = 0 } = {}) {
   const state = {
     sessions: new Set(),
     calls: [],   // every JSON-RPC body received, for assertions
+    maxCalls,
     oauth: {
       clients: new Map([['pre-client', {}], ['cc-client', { secret: 'cc-secret' }]]),
       codes: new Map(), tokens: new Map(), refreshTokens: new Map(),
@@ -326,7 +334,7 @@ export function startMock({ port = 0, host = '127.0.0.1' } = {}) {
 
 if (isMain(import.meta.url)) {
   const port = parseInt(process.env.PORT || '8788', 10);
-  startMockServer(port).then((m) => {
+  startMockServer(port, '127.0.0.1', { maxCalls: 1000 }).then((m) => {
     console.log(`Mock MCP server at ${m.url}`);
     console.log(`Failure modes: ${m.base}/slow  ${m.base}/hang  ${m.base}/fail  ${m.base}/stream`);
     console.log(`2026-07-28 protocol: ${m.base}/modern (stateless only)  ${m.base}/dual (both eras)`);

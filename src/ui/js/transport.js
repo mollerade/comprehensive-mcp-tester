@@ -12,8 +12,13 @@ function proxyFetch(targetUrl, options) {
       timeoutMs: getTimeout(),
       retries: getRetries(),
       purpose: options.purpose
-    })
+    }),
+    signal: options.signal
   }).then(function(res) {
+    var ct = (res.headers && res.headers.get && res.headers.get('content-type')) || '';
+    if (ct.indexOf('text/html') !== -1) {
+      return Promise.reject(new Error('The proxy returned HTML instead of JSON — your Cloudflare Access session may have expired. Reload the page to sign in again.'));
+    }
     return res.json().then(function(env) {
       if (env.error && env.status === undefined) env = proxyRefusalEnvelope(env);
       var clientMs = Date.now() - clientStart;
@@ -150,18 +155,27 @@ function requestHeaders(body) {
   return copyHeaders(hdrs, body.method && speaksModern(body) ? modernHeaders(body) : legacyHeaders());
 }
 
-function parseResponseBody(res) {
+function parseResponseBody(res, requestId) {
   var ct = (res.get('content-type') || '');
   if (ct.indexOf('text/event-stream') !== -1) {
     var messages = parseSSE(res.bodyText);
-    return { data: messages.length ? messages[messages.length - 1] : {}, sseCount: messages.length };
+    var picked = pickSSEResponse(messages, requestId);
+    return { data: picked.response, others: picked.others, sseCount: messages.length };
   }
-  try { return { data: JSON.parse(res.bodyText), sseCount: null }; }
-  catch(e) { return { data: { raw: res.bodyText }, sseCount: null }; }
+  try { return { data: JSON.parse(res.bodyText), others: [], sseCount: null }; }
+  catch(e) { return { data: { raw: res.bodyText }, others: [], sseCount: null }; }
+}
+
+function logExtraSseMessages(others, method, status) {
+  for (var i = 0; i < others.length; i++) {
+    var msg = others[i];
+    var label = (msg && msg.method) ? msg.method : method;
+    addLog('sse', label, { body: msg }, status, null, null);
+  }
 }
 
 function responseIsError(transportOk, data, status) {
-  return !transportOk || !!(data && data.error) || status >= 400;
+  return !transportOk || !!(data && (data.error || (data.result && data.result.isError))) || status >= 400;
 }
 
 /* An HTTP error to the era-detection request is the expected legacy signal, not an outage */
@@ -169,24 +183,25 @@ function isExpectedLegacySignal(source, isErr, transportOk, data) {
   return source === 'detect' && isErr && transportOk && !isModernError(data);
 }
 
-function handleResponse(res, method, source, gen) {
-  var parsed = parseResponseBody(res), data = parsed.data, status = res.status;
+function handleResponse(res, method, source, gen, requestId) {
+  var parsed = parseResponseBody(res, requestId), data = parsed.data, status = res.status;
   var d = res.diag || {};
   var transportOk = d.ok !== false;
   var isErr = responseIsError(transportOk, data, status);
 
+  logExtraSseMessages(parsed.others, method, status);
   addLog(isErr ? 'err' : (parsed.sseCount != null ? 'sse' : 'res'), method,
          { body: data, sseEvents: parsed.sseCount }, status, res.headers, res);
   if (isStale(gen)) return staleResult();
 
-  noteSessionAndAuth(res);
+  noteSessionAndAuth(res, source);
   if (!isExpectedLegacySignal(source, isErr, transportOk, data)) recordProbe(probeOf(res, data, isErr, method, source));
   return { data: data, status: status, diag: d, clientMs: res.clientMs, isErr: isErr, transportOk: transportOk };
 }
 
-function noteSessionAndAuth(res) {
+function noteSessionAndAuth(res, source) {
   var sid = res.get('mcp-session-id');
-  if (sid) state.sessionId = sid;
+  if (sid && source !== 'probe' && (!state.connected || state.reinitializing)) state.sessionId = sid;
   if (res.status === 401 || res.status === 403) noteAuthChallenge(res.status, res.get('www-authenticate'));
 }
 
@@ -204,7 +219,19 @@ function probeOf(res, data, isErr, method, source) {
   };
 }
 
+function isAbort(e) {
+  return !!e && e.name === 'AbortError';
+}
+
+/* Cancelled by the user: logged, but not a server failure, so no probe is recorded */
+function cancelledResult(method) {
+  addLog('err', method, { body: { error: { message: 'Cancelled by the user' } } }, null, null, null);
+  return { data: { cancelled: true, error: { message: 'Cancelled by the user' } }, status: null, diag: null, clientMs: null,
+           isErr: true, transportOk: false, cancelled: true };
+}
+
 function handleSendFailure(e, method, source, gen) {
+  if (isAbort(e)) return cancelledResult(method);
   addLog('err', method, { body: { error: e.message } }, null, null, null);
   if (isStale(gen)) return staleResult();
   recordProbe({
@@ -217,29 +244,52 @@ function handleSendFailure(e, method, source, gen) {
 }
 
 /* Headers are built at send time, so a renewed token is picked up */
-function postToServer(body) {
-  return proxyFetch(state.serverUrl, { method: 'POST', headers: requestHeaders(body), body: JSON.stringify(body) });
+function postToServer(body, signal) {
+  return proxyFetch(state.serverUrl, { method: 'POST', headers: requestHeaders(body), body: JSON.stringify(body), signal: signal });
 }
 
-function sendBody(body, source) {
+function sendBody(body, source, signal) {
   var method = body.method || 'raw';
   var gen = state.generation;
   applyModernMeta(body);
   addLog('req', method, { body: body }, null, null, null);
   return ensureFreshToken()
-    .then(function() { return postToServer(body); })
+    .then(function() { return postToServer(body, signal); })
     .then(function(res) { return retryAfterRenewal(res, body, method, gen); })
-    .then(function(res) { return handleResponse(res, method, source, gen); })
+    .then(function(res) { return handleResponse(res, method, source, gen, body.id); })
+    .then(function(r) {
+      var canReinit = state.era === 'legacy' && state.connected && r.status === 404 &&
+        method !== 'initialize' && method !== 'notifications/initialized' && !state.reinitializing;
+      if (canReinit && !isStale(gen)) return reinitAndRetry(body, source, signal, gen);
+      return r;
+    })
     .catch(function(e) { return handleSendFailure(e, method, source, gen); });
 }
 
-function rpc(method, params, source) {
-  return sendBody(buildBody(method, params), source).then(function(r) {
-    if (r.stale) return { error: r.data.error, stale: true };
-    if (r.data && r.data.error) return { error: r.data.error };
-    if (!r.transportOk) return { error: { message: (r.diag && r.diag.errorDetail) || 'transport failure' } };
-    return r.data;
+function reinitAndRetry(body, source, signal, gen) {
+  state.reinitializing = true;
+  state.sessionId = null;
+  return legacyConnect(state.protocolVersion || LEGACY_VERSION).then(function(initRes) {
+    state.reinitializing = false;
+    if (initRes.error || isStale(gen)) return { isErr: true, data: { error: initRes.error || { message: 'stale' } } };
+    return rpc('notifications/initialized', {}).then(function() {
+      return sendBody(body, source, signal);
+    });
+  }, function(e) {
+    state.reinitializing = false;
+    return { isErr: true, data: { error: { message: e.message } } };
   });
+}
+
+function formatRpcResult(r) {
+  if (r.stale) return { error: r.data.error, stale: true };
+  if (r.data && r.data.error) return { error: r.data.error };
+  if (!r.transportOk) return { error: { message: (r.diag && r.diag.errorDetail) || 'transport failure' } };
+  return r.data;
+}
+
+function rpc(method, params, source) {
+  return sendBody(buildBody(method, params), source).then(formatRpcResult);
 }
 
 function classifyError(d, status, data) {
@@ -254,24 +304,6 @@ function errorDetailOf(d, status, data) {
   if (data && data.error) return (data.error.message || JSON.stringify(data.error));
   if (status >= 400) return 'HTTP ' + status;
   return null;
-}
-
-function parseSSE(text) {
-  var events = [], current = '';
-  var lines = (text || '').split('\n');
-  for (var i = 0; i < lines.length; i++) {
-    var line = lines[i];
-    if (line.indexOf('data: ') === 0) {
-      current += line.substring(6);
-    } else if (line === '' && current) {
-      try { events.push(JSON.parse(current)); } catch(e) { events.push({ raw: current }); }
-      current = '';
-    }
-  }
-  if (current) {
-    try { events.push(JSON.parse(current)); } catch(e) { events.push({ raw: current }); }
-  }
-  return events;
 }
 
 /* ── Connect ──
@@ -295,12 +327,14 @@ function handleConnect() {
   document.getElementById('connectBtn').textContent = '...';
   document.getElementById('connectBtn').className = 'btn btn-primary';
 
-  negotiate().then(function(res) {
+  Promise.resolve().then(negotiate).then(function(res) {
     if (isStale(gen)) return;
     if (res.error) return connectFailed(res.error, startedAt);
     showConnected(res.info);
     if (state.era === 'legacy') return rpc('notifications/initialized', {}).then(function() { return fetchAll(gen); });
     return fetchAll(gen);
+  }).catch(function(e) {
+    if (!isStale(gen)) connectFailed(e || { message: 'Connection failed' }, startedAt);
   });
 }
 
@@ -334,11 +368,26 @@ function showConnected(info) {
   document.getElementById('connectBtn').className = 'btn btn-disconnect';
 }
 
+function selectedProtocolMode() {
+  var el = document.getElementById('versionSelect');
+  return (el && el.value) || 'auto';
+}
+
 function negotiate() {
+  var mode = selectedProtocolMode();
+  if (mode === MODERN_VERSIONS[0]) {
+    addLog('req', 'negotiate', { body: { mode: mode, reason: 'forced 2026-07-28' } }, null, null, null);
+    return discoverAs(MODERN_VERSIONS[0]);
+  }
+  if (mode === LEGACY_VERSION) {
+    addLog('req', 'negotiate', { body: { mode: mode, reason: 'forced 2025-11-25' } }, null, null, null);
+    return legacyConnect(LEGACY_VERSION);
+  }
   return discoverAs(MODERN_VERSIONS[0]).then(function(r) {
     if (r.info || r.stale) return r;
     if (!r.transportOk || r.status === 401 || r.status === 403) return { error: r.error };
     if (isModernError(r.data)) return retryModernError(r.data.error);
+    addLog('res', 'negotiate', { body: { mode: 'auto', path: 'fallback to initialize', reason: 'server/discover returned HTTP ' + r.status } }, r.status, null, null);
     return legacyConnect(LEGACY_VERSION);
   });
 }
@@ -357,7 +406,8 @@ function retryModernError(err) {
 function pickVersion(supported, ours) {
   for (var i = 0; i < supported.length; i++) {
     var v = supported[i];
-    if (ours ? ours.indexOf(v) !== -1 : (v <= LEGACY_VERSION && MODERN_VERSIONS.indexOf(v) === -1)) return v;
+    if (typeof v !== 'string') continue;
+    if (ours ? ours.indexOf(v) !== -1 : (/^\d{4}-\d{2}-\d{2}$/.test(v) && v <= LEGACY_VERSION && MODERN_VERSIONS.indexOf(v) === -1)) return v;
   }
   return null;
 }
@@ -398,8 +448,12 @@ function legacyConnect(version) {
 }
 
 function disconnect() {
+  if (state.era === 'legacy' && state.sessionId && state.serverUrl) {
+    var delHeaders = copyHeaders({ 'mcp-session-id': state.sessionId }, authHeaders());
+    proxyFetch(state.serverUrl, { method: 'DELETE', headers: delHeaders }).catch(function(){});
+  }
   state.generation++;
-  state.connected = false; state.sessionId = null;
+  state.connected = false; state.sessionId = null; state.reinitializing = false;
   state.era = null; state.protocolVersion = null;
   state.tools = []; state.resources = []; state.prompts = [];
   state.serverInfo = null; state.drafts = {};
@@ -410,13 +464,35 @@ function disconnect() {
   renderTab(); updateBadges();
 }
 
-function fetchAll(gen) {
-  function list(method, key) {
-    return rpc(method).then(function(r) {
-      if (!isStale(gen) && r.result) state[key] = r.result[key] || [];
+var MAX_LIST_PAGES = 50;
+
+function listAll(method, key, gen) {
+  var items = [];
+  function step(cursor, page) {
+    if (isStale(gen)) return Promise.resolve();
+    var params = cursor ? { cursor: cursor } : {};
+    return rpc(method, params).then(function(r) {
+      if (isStale(gen) || !r.result) return;
+      items = items.concat(r.result[key] || []);
+      var next = r.result.nextCursor;
+      if (!next || next === cursor) { state[key] = items; return; }
+      if (page >= MAX_LIST_PAGES) {
+        state[key] = items;
+        addLog('err', method, { body: { warning: 'Pagination cap reached at ' + MAX_LIST_PAGES + ' pages' } }, null, null, null);
+        return;
+      }
+      return step(next, page + 1);
     });
   }
-  var p = [list('tools/list', 'tools'), list('resources/list', 'resources'), list('prompts/list', 'prompts')];
+  return step(null, 1);
+}
+
+function fetchAll(gen) {
+  var caps = (state.serverInfo && state.serverInfo.capabilities) || {};
+  var p = [];
+  if (caps.tools) p.push(listAll('tools/list', 'tools', gen)); else state.tools = [];
+  if (caps.resources) p.push(listAll('resources/list', 'resources', gen)); else state.resources = [];
+  if (caps.prompts) p.push(listAll('prompts/list', 'prompts', gen)); else state.prompts = [];
   return Promise.all(p.map(function(x) { return x.catch(function(){}); })).then(function() {
     if (isStale(gen)) return;
     updateBadges(); renderTab();
