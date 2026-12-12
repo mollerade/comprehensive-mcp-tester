@@ -53,10 +53,12 @@ validation:
 
 not_in_nav: |
   docs/assets/LOGO.md
+  docs/releases/v*.md
 
 nav:
   - Overview: README.md
   - Roadmap: ROADMAP.md
+  - Implementation plan: docs/PLAN.md
   - Changelog: CHANGELOG.md
   - How it works:
       - Architecture: docs/ARCHITECTURE.md
@@ -68,15 +70,16 @@ nav:
       - "0005 No bundled Mermaid": docs/adr/0005-no-bundled-mermaid.md
       - "0006 Manual with MkDocs": docs/adr/0006-manual-with-mkdocs.md
       - "0007 Lint gate": docs/adr/0007-lint-gate.md
+      - "0008 System fonts": docs/adr/0008-system-fonts-no-external-origins.md
   - Contributing:
       - Development: DEVELOPMENT.md
       - Contributing: CONTRIBUTING.md
       - Acceptance criteria: docs/acceptance/README.md
       - Policies: docs/POLICIES.md
       - Packaging: docs/packaging.md
+      - Release highlights: docs/releases/README.md
       - Repository standard: docs/STANDARDS.md
   - Getting help: SUPPORT.md
   - Security: SECURITY.md
   - Governance: GOVERNANCE.md
   - Code of conduct: CODE_OF_CONDUCT.md
-  - Licence: LICENSE.md

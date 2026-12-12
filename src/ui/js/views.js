@@ -21,7 +21,7 @@ function switchTab(tab) {
 function renderTab() {
   var ct = document.getElementById('tabContent');
   if (state.activeTab === 'log') { ct.innerHTML = renderLog(); return; }
-  if (state.activeTab === 'diag') { ct.innerHTML = renderDiagnostics(); return; }
+  if (state.activeTab === 'diag') { updateDiagnosticsTab(ct); return; }
   if (state.activeTab === 'compliance') { ct.innerHTML = renderCompliance(); return; }
   if (!state.connected) {
     ct.innerHTML = '<div class="empty-state"><svg width="36" height="36" viewBox="0 0 40 40" fill="none"><circle cx="20" cy="20" r="18" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 3"/><path d="M14 20h12M20 14v12" stroke="var(--ink)" stroke-width="1.5" stroke-linecap="round"/></svg>Enter a server URL, pick a transport, and connect</div>';
@@ -119,6 +119,10 @@ function renderDetail(type, item, idx) {
   return renderPromptDetail(item, idx);
 }
 
+function propSchema(v) {
+  return v && typeof v === 'object' ? v : {};
+}
+
 /* ── Tool detail: Form / JSON editor with suggested request ── */
 function renderToolDetail(tool, idx) {
   var key = 'tool-' + idx;
@@ -140,7 +144,7 @@ function renderToolDetail(tool, idx) {
   html += '<div id="form-' + key + '"' + (d.mode === 'json' ? ' hidden' : '') + '>';
   if (keys.length) {
     for (var j = 0; j < keys.length; j++) {
-      var n = keys[j], p = props[n], pt = p.type || 'string', isObj = pt === 'object' || pt === 'array';
+      var n = keys[j], p = propSchema(props[n]), pt = p.type || 'string', isObj = pt === 'object' || pt === 'array';
       var reqd = req.indexOf(n) !== -1;
       html += '<div class="param-row"><div class="param-name">' + esc(n);
       html += '<span class="param-type">' + esc(String(pt)) + '</span>';
@@ -322,6 +326,24 @@ function resetSuggestion(key, idx) {
   showToast('Reset to suggested request');
 }
 
+function outputSchemaWarnings(key, lastRes) {
+  if (key.indexOf('tool-') !== 0 || !lastRes || !lastRes.result || lastRes.result.structuredContent === undefined) return '';
+  var tool = state.tools[parseInt(key.slice(5), 10)];
+  if (!tool || !tool.outputSchema) return '';
+  var errs = checkOutputSchema(lastRes.result.structuredContent, tool.outputSchema, '');
+  if (!errs.length) return '';
+  return '<div class="rr-warn">Output schema warning: ' + esc(errs.join('; ')) + '</div>';
+}
+
+function renderResponseBlock(key, d) {
+  if (d.lastRes === undefined) return '';
+  var resErr = d.lastRes && (d.lastRes.error || (d.lastRes.result && d.lastRes.result.isError));
+  var h = outputSchemaWarnings(key, d.lastRes);
+  h += '<div class="rr-block ' + (resErr ? 'rr-err' : 'rr-res') + '">';
+  h += '<div class="rr-head"><span class="rr-tag ' + (resErr ? 'err' : 'res') + '">Response</span><span class="rr-dir">server \u2192 browser</span><button class="copy-btn" onclick="copyFromStore(\'' + key + '\',\'res\')">Copy</button></div>';
+  return h + '<div class="result-box">' + esc(JSON.stringify(d.lastRes, null, 2)) + '</div></div>';
+}
+
 /* ── Request / response panel ── */
 function renderReqRes(key) {
   var d = state.drafts[key];
@@ -336,16 +358,10 @@ function renderReqRes(key) {
   if (m.clientMs != null) h += '<span>' + fmtMs(m.clientMs) + ' round trip</span>';
   if (m.at) h += '<span>' + fmtClock(m.at) + '</span>';
   h += '</div>';
-  var resErr = d.lastRes && d.lastRes.error;
   h += '<div class="rr-block rr-req">';
   h += '<div class="rr-head"><span class="rr-tag req">Request</span><span class="rr-dir">browser \u2192 server</span><button class="copy-btn" onclick="copyFromStore(\'' + key + '\',\'req\')">Copy</button></div>';
   h += '<div class="result-box">' + esc(JSON.stringify(d.lastReq, null, 2)) + '</div></div>';
-  if (d.lastRes !== undefined) {
-    h += '<div class="rr-block ' + (resErr ? 'rr-err' : 'rr-res') + '">';
-    h += '<div class="rr-head"><span class="rr-tag ' + (resErr ? 'err' : 'res') + '">Response</span><span class="rr-dir">server \u2192 browser</span><button class="copy-btn" onclick="copyFromStore(\'' + key + '\',\'res\')">Copy</button></div>';
-    h += '<div class="result-box">' + esc(JSON.stringify(d.lastRes, null, 2)) + '</div></div>';
-  }
-  el.innerHTML = h;
+  el.innerHTML = h + renderResponseBlock(key, d);
 }
 
 /* Shared invoke path: send, store req/res on the draft, render the panel */
@@ -353,16 +369,46 @@ function runAndShow(key, body, btnId, btnLabel) {
   var d = getDraft(key);
   d.lastReq = body; d.lastRes = undefined; d.lastMeta = null;
   renderReqRes(key);
-  var btn = document.getElementById(btnId);
-  if (btn) { btn.disabled = true; btn.textContent = 'Running...'; }
-  return sendBody(body, 'call').then(function(r) {
-    if (btn) { btn.disabled = false; btn.textContent = btnLabel; }
+  var run = startRun(key, body, document.getElementById(btnId), btnLabel);
+  return sendBody(body, 'call', run.signal).then(function(r) {
+    endRun(key, run);
     if (r.stale) return r;                       // answered after a reconnect: not this server's draft
     d.lastRes = r.data;
     d.lastMeta = { status: r.status, ms: r.diag ? r.diag.totalMs : null, clientMs: r.clientMs, at: Date.now() };
     renderReqRes(key);
     return r;
   });
+}
+
+/* ── Running calls: the button shows progress, and a Cancel button sits beside it ── */
+function startRun(key, body, btn, label) {
+  var controller = typeof AbortController === 'function' ? new AbortController() : null;
+  var run = { controller: controller, signal: controller ? controller.signal : undefined, body: body, btn: btn, label: label };
+  state.running[key] = run;
+  if (btn) {
+    btn.disabled = true; btn.textContent = 'Running...';
+    if (controller) btn.insertAdjacentHTML('afterend', '<button class="btn btn-ghost btn-sm" id="cancel-' + key + '" onclick="cancelRun(\'' + key + '\')">Cancel</button>');
+  }
+  return run;
+}
+
+function endRun(key, run) {
+  if (state.running[key] === run) delete state.running[key];
+  if (run.btn) { run.btn.disabled = false; run.btn.textContent = run.label; }
+  var cancel = document.getElementById('cancel-' + key);
+  if (cancel) cancel.remove();
+}
+
+/* Frees the UI at once, stops the request (the proxy then stops its fetch), and tells
+   the server, which may still be working on it (spec: notifications/cancelled) */
+function cancelRun(key) {
+  var run = state.running[key];
+  if (!run) return;
+  endRun(key, run);
+  run.controller.abort();
+  if (run.body.id !== undefined && run.body.method !== 'initialize') {
+    sendBody(buildBody('notifications/cancelled', { requestId: run.body.id, reason: 'Cancelled by the user' }), 'cancel');
+  }
 }
 
 /* ── Invoke ── */

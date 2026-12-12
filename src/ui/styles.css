@@ -1,4 +1,3 @@
-  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500;600&display=swap');
   :root {
     /* Neutrals carry a slight blue bias so they read as chosen alongside French blue */
     --surface: #F4F6F9; --surface-raised: #FFFFFF; --surface-sunken: #E9EDF3;
@@ -11,8 +10,8 @@
     --warning-soft: #FBEED2; --method-color: #6B4FD0; --method-soft: #E8E2FB;
     --info: #0067B1; --info-soft: #DBEAFB;
     --radius-sm: 6px; --radius-md: 10px; --radius-lg: 14px;
-    --font-ui: 'DM Sans', system-ui, -apple-system, sans-serif;
-    --font-mono: 'Source Code Pro', ui-monospace, 'SF Mono', monospace;
+    --font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
     --shadow-md: 0 2px 8px rgba(16,32,48,0.09), 0 1px 2px rgba(16,32,48,0.05);
     /* ── viz tokens ── */
     --st-ok: #0ca30c; --st-slow: #fab219; --st-fail: #d03b3b;
@@ -64,6 +63,7 @@
     flex-shrink: 0; flex-wrap: wrap;
   }
   .header-logo { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; white-space: nowrap; flex-shrink: 0; }
+  .app-version { font-weight: 500; font-size: 11px; color: var(--ink-muted); }
   .header-row { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; flex-wrap: wrap; }
   .url-bar {
     flex: 1 1 200px; display: flex; align-items: center; gap: 2px;
@@ -468,6 +468,7 @@
     border-radius: var(--radius-md); padding: 8px 12px; margin-bottom: 12px;
   }
   @media (max-width: 700px) {
+    .app-version { display: none; }   /* keeps the phone header on as few rows as before */
     .sidebar { position: fixed; left: 0; top: 0; bottom: 0; z-index: 50; box-shadow: var(--shadow-md); }
     .sidebar.collapsed { margin-left: 0; transform: translateX(-100%); }
     .sidebar:not(.collapsed) { transform: translateX(0); }

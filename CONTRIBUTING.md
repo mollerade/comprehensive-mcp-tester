@@ -2,7 +2,7 @@
 
 Thank you for helping. This page covers how to propose a change; [DEVELOPMENT.md](DEVELOPMENT.md) covers setup and running the checks.
 
-The project is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). By contributing, you license your contribution under the same terms, and you also allow the author to license it to others on other terms, such as permission for commercial use. That keeps the whole project under one set of permissions.
+By contributing you agree that your contribution is licensed under the PolyForm Noncommercial License 1.0.0 ([LICENSE](LICENSE)).
 
 ## Reporting bugs and asking for features
 
