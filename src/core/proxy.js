@@ -115,7 +115,7 @@ export function validateTarget(targetUrl, allowed) {
     return { error: badRequest('Invalid target URL') };
   }
   if (allowed.length > 0 && !isAllowed(parsed, allowed)) {
-    return { error: { status: 403, json: { error: 'Target domain not in allowlist', allowed: allowed } } };
+    return { error: { status: 403, json: { error: 'Target domain not in allowlist (MCP_TESTER_ALLOWED_TARGETS)', allowed: allowed, hint: 'Add this target to MCP_TESTER_ALLOWED_TARGETS.' } } };
   }
   return { url: parsed };
 }
