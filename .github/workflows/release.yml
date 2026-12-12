@@ -89,6 +89,17 @@ jobs:
       - name: Build, with its self-checks
         run: make build
 
+      - name: Install passmcp v0.0.10 (SHA-256 verified)
+        run: |
+          set -euo pipefail
+          curl -fsSL https://github.com/sebastienrousseau/passmcp/releases/download/v0.0.10/passmcp_Linux_x86_64.tar.gz -o /tmp/passmcp.tar.gz
+          echo "fd9d112681dbf26b2a3a77f7a8a10dc88924363a9c0a168547176da43d1977cf  /tmp/passmcp.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/passmcp.tar.gz -C /tmp passmcp
+          sudo install -m 0755 /tmp/passmcp /usr/local/bin/passmcp
+
+      - name: Gate release on passmcp check
+        run: node scripts/check-passmcp.mjs --report-dir build/passmcp-report
+
       - name: Release files, SBOM and checksums
         run: |
           mkdir -p release

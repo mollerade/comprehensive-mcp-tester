@@ -179,3 +179,36 @@ jobs:
         uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
         with:
           fail-on-severity: low
+
+  passmcp:
+    name: passmcp gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install passmcp v0.0.10 (SHA-256 verified)
+        run: |
+          set -euo pipefail
+          curl -fsSL https://github.com/sebastienrousseau/passmcp/releases/download/v0.0.10/passmcp_Linux_x86_64.tar.gz -o /tmp/passmcp.tar.gz
+          echo "fd9d112681dbf26b2a3a77f7a8a10dc88924363a9c0a168547176da43d1977cf  /tmp/passmcp.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/passmcp.tar.gz -C /tmp passmcp
+          sudo install -m 0755 /tmp/passmcp /usr/local/bin/passmcp
+
+      - name: Run passmcp check against mock /modern (must pass)
+        run: node scripts/check-passmcp.mjs --report-dir build/passmcp-report
+
+      - name: Upload passmcp report and attestation
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: passmcp-report
+          path: build/passmcp-report/
