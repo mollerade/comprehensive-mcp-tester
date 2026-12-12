@@ -27,6 +27,25 @@ function randomHex(nBytes) {
 function makeTraceparent() {
   return '00-' + randomHex(16) + '-' + randomHex(8) + '-01';
 }
+
+function attachTraceparent(params) {
+  var p = params || {};
+  if (state.era === 'legacy') return p;
+  if (!p._meta || typeof p._meta !== 'object') p._meta = {};
+  if (!p._meta.traceparent) p._meta.traceparent = makeTraceparent();
+  return p;
+}
+
+/* Refusal envelope from /proxy when no origin was reached (no HTTP status) */
+function proxyRefusalEnvelope(env) {
+  var reason = env.error + (env.hint ? ' ' + env.hint : '');
+  var detail = 'Proxy: ' + reason;
+  return {
+    status: null, headers: {}, error: reason,
+    body: JSON.stringify({ jsonrpc: '2.0', error: { code: -32001, message: detail }, id: null }),
+    diag: { ok: false, errorType: 'proxy', errorDetail: detail, redirects: env.redirects || [] }
+  };
+}
 function sendPopupResult(search) {
   if (window.opener && !window.opener.closed) {
     window.opener.postMessage({ type: 'mcp-tester-oauth', search: search }, location.origin);

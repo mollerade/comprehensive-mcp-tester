@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<!-- MCP Tester. Licensed under the PolyForm Noncommercial License 1.0.0: https://polyformproject.org/licenses/noncommercial/1.0.0
+     Required Notice: Copyright 2026 Christian (https://github.com/mollerade) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>MCP Tester</title>
@@ -84,8 +86,8 @@
       <button class="tab-btn active" data-tab="tools" onclick="switchTab('tools')">Tools <span class="badge" id="toolsBadge">0</span></button>
       <button class="tab-btn" data-tab="resources" onclick="switchTab('resources')">Resources <span class="badge" id="resourcesBadge">0</span></button>
       <button class="tab-btn" data-tab="prompts" onclick="switchTab('prompts')">Prompts <span class="badge" id="promptsBadge">0</span></button>
+      <button class="tab-btn" data-tab="compliance" onclick="switchTab('compliance')">Compliance <span class="badge" id="complianceBadge" hidden>0</span></button>
       <button class="tab-btn" data-tab="diag" onclick="switchTab('diag')">Diagnostics <span class="badge" id="diagBadge">0</span><span id="liveDot"></span></button>
-      <button class="tab-btn" data-tab="compliance" onclick="switchTab('compliance')">Compliance</button>
       <button class="tab-btn" data-tab="log" onclick="switchTab('log')">Log <span class="badge" id="logBadge">0</span></button>
     </nav>
     <div class="tab-content" id="tabContent">

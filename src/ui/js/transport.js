@@ -20,6 +20,7 @@ function proxyFetch(targetUrl, options) {
       return Promise.reject(new Error('The proxy returned HTML instead of JSON — your Cloudflare Access session may have expired. Reload the page to sign in again.'));
     }
     return res.json().then(function(env) {
+      if (env.error && env.status === undefined) env = proxyRefusalEnvelope(env);
       var clientMs = Date.now() - clientStart;
       var d = env.diag || {};
       return {
@@ -40,17 +41,13 @@ function proxyFetch(targetUrl, options) {
   });
 }
 
+/* The proxy itself refused (a target outside its policy, a refused redirect, bad input):
 /* ── Core sender ──
    Sends any JSON-RPC body through the proxy; records log + probe; returns
    the full envelope so callers can show raw request/response. */
 function buildBody(method, params) {
   var isNotification = method.indexOf('notifications/') === 0;
-  var p = params || {};
-  if (!isNotification && state.era !== 'legacy') {
-    if (!p._meta || typeof p._meta !== 'object') p._meta = {};
-    if (!p._meta.traceparent) p._meta.traceparent = makeTraceparent();
-  }
-  var body = { jsonrpc: '2.0', method: method, params: p };
+  var body = { jsonrpc: '2.0', method: method, params: isNotification ? (params || {}) : attachTraceparent(params) };
   if (!isNotification) body.id = ++state.rpcId;
   return body;
 }
@@ -153,13 +150,9 @@ function parseResponseBody(res, requestId) {
     var picked = pickSSEResponse(messages, requestId);
     return { data: picked.response, others: picked.others, messages: messages, sseCount: messages.length };
   }
-  try {
-    var parsed = JSON.parse(res.bodyText);
-    return { data: parsed, others: [], messages: [parsed], sseCount: null };
-  } catch(e) {
-    var raw = { raw: res.bodyText };
-    return { data: raw, others: [], messages: [raw], sseCount: null };
-  }
+  var val;
+  try { val = JSON.parse(res.bodyText); } catch(e) { val = { raw: res.bodyText }; }
+  return { data: val, others: [], messages: [val], sseCount: null };
 }
 
 function logExtraSseMessages(others, method, status) {
@@ -240,6 +233,11 @@ function handleSendFailure(e, method, source, gen) {
   return { data: { error: { message: e.message } }, status: null, diag: null, clientMs: null, isErr: true, transportOk: false };
 }
 
+/* Headers are built at send time, so a renewed token is picked up */
+function postToServer(body, signal) {
+  return proxyFetch(state.serverUrl, { method: 'POST', headers: requestHeaders(body), body: JSON.stringify(body), signal: signal });
+}
+
 function sendBody(body, source, signal) {
   var method = body.method || 'raw';
   var gen = state.generation;
@@ -247,7 +245,9 @@ function sendBody(body, source, signal) {
   var hdrs = requestHeaders(body);
   var reqCtx = { method: method, url: state.serverUrl, headers: hdrs, body: body };
   addLog('req', method, { body: body, reqHeaders: hdrs }, null, null, null);
-  return proxyFetch(state.serverUrl, { method: 'POST', headers: hdrs, body: JSON.stringify(body), signal: signal })
+  return ensureFreshToken()
+    .then(function() { return postToServer(body, signal); })
+    .then(function(res) { return retryAfterRenewal(res, body, method, gen); })
     .then(function(res) { return handleResponse(res, method, source, gen, body.id, reqCtx); })
     .then(function(r) {
       var canReinit = state.era === 'legacy' && state.connected && r.status === 404 &&

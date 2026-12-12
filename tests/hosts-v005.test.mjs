@@ -52,7 +52,7 @@ test('AC-OPS-OBS-02: Health endpoint', async () => {
     const body = await res.json();
     assert.equal(body.ok, true);
     assert.ok(typeof body.version === 'string' && body.version.length > 0);
-    assert.ok(body.policy.includes('https://example.com'));
+    assert.equal(body.policy.split('\n')[0].trim(), 'Allowed targets: https://example.com');
   } finally {
     await new Promise((r) => srv.close(r));
   }

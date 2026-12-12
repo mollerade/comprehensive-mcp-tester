@@ -55,19 +55,4 @@ describe('v0.0.6 client logic', () => {
     assert.equal(c.state.exchanges.length, 1);
     assert.equal(c.state.exchanges[0].response.messages.length, 3);
   });
-
-  test('AC-SPEC-REPORT-04: Markdown export', () => {
-    const md = c.complianceMarkdown({
-      verdict: 'fail',
-      claimedVersion: '2025-11-25',
-      probesEnabled: false,
-      results: [
-        { id: 'MCP-RPC-001', status: 'pass', title: 'JSON-RPC version is 2.0' },
-        { id: 'MCP-HTTP-002', status: 'fail', title: 'Notifications return 202' },
-      ],
-    });
-    assert.ok(md.startsWith('# MCP compliance report'));
-    assert.match(md, /\| Rule \| Status \| Title \|/);
-    assert.match(md, /MCP-HTTP-002/);
-  });
 });

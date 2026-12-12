@@ -20,17 +20,17 @@
  */
 import { proxyMcp } from '../core/proxy.js';
 import { logProxyCall } from '../core/proxy-log.js';
+import { runComplianceCheck } from '../core/compliance/run.js';
 import { parseConfig, describeConfig } from '../core/config.js';
 import { clientMetadataDocument, CLIENT_METADATA_PATH, CALLBACK_PATH } from '../core/oauth-client.js';
 import { CONTENT_SECURITY_POLICY, baseHeaders } from '../core/security-headers.js';
-import { runCompliance } from '../core/compliance/engine.js';
-import { COMPLIANCE_CATALOGUE } from '../core/compliance/catalogue.js';
 
 /* global HTML, VERSION */
 
 export async function handleRequest(request, env) {
   try {
-    return await route(request, env || {});
+    var normalized = typeof env === 'string' ? { MCP_TESTER_ALLOWED_TARGETS: env } : (env || {});
+    return await route(request, normalized);
   } catch (err) {
     console.error(err);   // the detail goes to the Worker log, not the response
     return cfJson(500, { error: 'Internal error' });
@@ -47,21 +47,7 @@ function serveHealthz(env) {
   return cfJson(200, { ok: true, version: version, policy: describeConfig(settings.config) });
 }
 
-async function serveCompliance(request, url) {
-  var origin = request.headers.get('Origin');
-  if (origin && origin !== url.origin) return cfJson(403, { error: 'Cross-origin requests to /compliance are not allowed' });
-  var payload;
-  try { payload = await request.json(); }
-  catch { return cfJson(400, { error: 'Invalid JSON in compliance request body' }); }
-  var report = runCompliance(COMPLIANCE_CATALOGUE, payload || {});
-  return cfJson(200, Object.assign({ schemaVersion: 1 }, report));
-}
-
-function dispatchPost(request, url, env) {
-  if (url.pathname === '/proxy') return serveProxy(request, url, env);
-  if (url.pathname === '/compliance') return serveCompliance(request, url);
-  return new Response('Not found', { status: 404, headers: baseHeaders({ 'Content-Type': 'text/plain' }) });
-}
+var POST_ROUTES = { '/proxy': proxyMcp, '/compliance': runComplianceCheck };
 
 async function route(request, env) {
   var url = new URL(request.url);
@@ -70,7 +56,8 @@ async function route(request, env) {
   }
   if (request.method === 'GET' && url.pathname === '/healthz') return serveHealthz(env);
   if (request.method === 'GET' && url.pathname === CLIENT_METADATA_PATH) return cfJson(200, clientMetadataDocument(url.origin));
-  if (request.method === 'POST') return dispatchPost(request, url, env);
+  var postRun = request.method === 'POST' ? POST_ROUTES[url.pathname] : null;
+  if (postRun) return servePost(request, url, env, postRun);
   // No CORS grants: preflights from other origins get no Access-Control headers and fail
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: baseHeaders() });
   return new Response('Not found', { status: 404, headers: baseHeaders({ 'Content-Type': 'text/plain' }) });
@@ -88,7 +75,7 @@ function workerConfig(env) {
   return parsed;
 }
 
-async function serveProxy(request, url, env) {
+async function servePost(request, url, env, run) {
   var settings = workerConfig(env);
   if (settings.errors.length) return cfJson(500, { error: 'Configuration error: ' + settings.errors.join('; ') });
   var origin = request.headers.get('Origin');
@@ -101,7 +88,7 @@ async function serveProxy(request, url, env) {
   } catch {
     return cfJson(400, { error: 'Invalid JSON in proxy request body' });
   }
-  var result = await proxyMcp(payload, {
+  var result = await run(payload, {
     fetch: fetch,
     allowedOrigins: settings.config.allowedTargets,
     maxTimeoutMs: settings.config.maxTimeoutMs,
@@ -112,7 +99,7 @@ async function serveProxy(request, url, env) {
     // Aborts when the browser goes away; workerd fires it only with the enable_request_signal compatibility flag
     signal: request.signal,
   });
-  logProxyCall(payload, result, request.headers.get('cf-ray') || null, console.log);
+  if (run === proxyMcp) logProxyCall(payload, result, request.headers.get('cf-ray') || null, console.log);
   return cfJson(result.status, result.json);
 }
 
