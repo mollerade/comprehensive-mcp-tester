@@ -26,7 +26,7 @@
       <rect width="22" height="22" rx="5" fill="var(--accent)"/>
       <path d="M6 8.5h4M6 11h10M6 13.5h7" stroke="var(--accent-ink)" stroke-width="1.5" stroke-linecap="round"/>
     </svg>
-    MCP Tester
+    MCP Tester <span class="app-version" id="appVersion"></span>
   </div>
   <div class="header-row">
     <div class="url-bar">
@@ -35,6 +35,11 @@
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 2.5h8a1 1 0 0 1 1 1v10l-5-3-5 3v-10a1 1 0 0 1 1-1z" id="saveBtnPath"/></svg>
       </button>
     </div>
+    <select id="versionSelect" aria-label="Protocol version" title="Protocol version: Auto tries 2026-07-28 and falls back to 2025-11-25" onchange="persistCurrent()">
+      <option value="auto">Auto</option>
+      <option value="2026-07-28">2026-07-28</option>
+      <option value="2025-11-25">2025-11-25</option>
+    </select>
     <button class="btn btn-primary" id="connectBtn" onclick="handleConnect()">Connect</button>
     <div class="status-pill disconnected" id="statusPill">
       <span class="dot"></span>
@@ -55,7 +60,7 @@
   </div>
   <div class="control-group">
     Retries
-    <select id="retriesSelect" title="Retries are off by default so you see real failures">
+    <select id="retriesSelect" title="Retries are off by default so you see real failures. Only read-only requests (lists, reads, ping, discovery) are retried; tools/call never is.">
       <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option>
     </select>
   </div>

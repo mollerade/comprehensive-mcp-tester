@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, existsSync, readFileSync, readdirSync, openSync, fstatSync, closeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { build } from '../../scripts/build.mjs';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -42,6 +42,12 @@ function startInstalled(bin) {
     child.on('exit', (code) => { clearTimeout(timer); reject(new Error('exited ' + code + ': ' + out)); });
   });
 }
+
+import { join, dirname } from 'node:path';
+
+test('AC-OPS-HOUSE-02: Size budget enforced', () => {
+  assert.throws(() => build({ write: false, maxWorkerBytes: 1024 }), /worker\.js.*1024-byte budget/);
+});
 
 test('a staged install puts the command and the app under DESTDIR, pointing at PREFIX', { skip }, () => {
   const stage = tmp();

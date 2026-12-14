@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+version = 1
+
+[[annotations]]
+path = "**"
+SPDX-FileCopyrightText = "2026 Christian (mollerade) and Sebastien Rousseau"
+SPDX-License-Identifier = "PolyForm-Noncommercial-1.0.0"

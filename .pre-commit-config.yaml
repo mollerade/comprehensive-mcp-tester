@@ -27,3 +27,9 @@ repos:
         language: system
         files: \.md$
         pass_filenames: false
+      - id: check-versions
+        name: every version reference agrees
+        entry: node scripts/check-versions.mjs
+        language: system
+        files: ^(package\.json|package-lock\.json|src/ui/js/state\.js)$
+        pass_filenames: false

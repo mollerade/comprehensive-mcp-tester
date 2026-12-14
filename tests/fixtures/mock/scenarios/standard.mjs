@@ -11,6 +11,70 @@ import { serveLegacy, serveModern, modernVersionOf, reply, sleep, MODERN_VERSION
 const SLOW_LIST_TOOLS = [{ name: 'slow_list_tool', description: 'Only served by /slow-list', inputSchema: { type: 'object', properties: {} } }];
 const SLOW_LIST_MS = 800;
 
+const KEEPALIVE_MS = 250;
+const KEEPALIVE_MAX_MS = 30000;
+
+/** Streams a notification then `obj`, and keeps the stream open until the client goes or 30 s pass */
+function holdOpen(res, obj, headers) {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', ...headers });
+  res.write('event: message\ndata: ' + JSON.stringify({ jsonrpc: '2.0', method: 'notifications/message', params: { level: 'info', data: 'working' } }) + '\n\n');
+  res.write('event: message\ndata: ' + JSON.stringify(obj) + '\n\n');
+  const tick = setInterval(() => res.write(': keepalive\n\n'), KEEPALIVE_MS);
+  const stop = setTimeout(() => res.end(), KEEPALIVE_MAX_MS);
+  res.on('close', () => { clearInterval(tick); clearTimeout(stop); });
+}
+
+function serveSseMulti(ctx) {
+  return serveLegacy({
+    ...ctx,
+    reply: (status, obj, headers) => {
+      if (status !== 200 || !obj || ctx.body.method !== 'tools/call') return ctx.reply(status, obj, headers);
+      ctx.res.writeHead(200, { 'Content-Type': 'text/event-stream', ...headers });
+      ctx.res.write('data:' + JSON.stringify({ jsonrpc: '2.0', method: 'notifications/progress', params: { progress: 1, total: 2 } }) + '\r\n\r\n');
+      ctx.res.write('data: ' + JSON.stringify(obj) + '\r\n\r\n');
+      ctx.res.write('data: ' + JSON.stringify({ jsonrpc: '2.0', method: 'notifications/message', params: { level: 'info', data: 'done' } }) + '\r\n\r\n');
+      ctx.res.end();
+    }
+  });
+}
+
+const PAGED_TOOLS_1 = [{ name: 'page1_tool', description: 'First page tool', inputSchema: { type: 'object', properties: {} } }];
+const PAGED_TOOLS_2 = [{ name: 'page2_tool', description: 'Second page tool', inputSchema: { type: 'object', properties: {} } }];
+
+function servePagedTools(ctx) {
+  if (ctx.body.method === 'tools/list') {
+    const cursor = (ctx.body.params || {}).cursor;
+    const result = cursor === 'p2'
+      ? { tools: PAGED_TOOLS_2 }
+      : { tools: PAGED_TOOLS_1, nextCursor: 'p2' };
+    return serveLegacy({ ...ctx, reply: (s, o, h) => ctx.reply(s, o ? { jsonrpc: '2.0', id: ctx.body.id, result } : o, h) });
+  }
+  return serveLegacy(ctx);
+}
+
+function serveNoPrompts(ctx) {
+  if (ctx.body.method === 'initialize') {
+    return serveLegacy({
+      ...ctx,
+      reply: (s, obj, h) => {
+        if (obj && obj.result) obj.result.capabilities = { tools: {}, resources: {} };
+        return ctx.reply(s, obj, h);
+      }
+    });
+  }
+  return serveLegacy(ctx);
+}
+
+function serveSessionLoss(ctx) {
+  const sid = ctx.req.headers['mcp-session-id'];
+  if (ctx.body.method === 'tools/call' && sid && !ctx.sessions.has('recovered')) {
+    ctx.sessions.delete(sid);
+    ctx.sessions.add('recovered');
+    return ctx.reply(404, { error: 'Session not found' });
+  }
+  return serveLegacy(ctx);
+}
+
 export const STANDARD = [
   { name: 'mcp', alias: '/mcp', protocol: 'legacy',
     description: 'Normal legacy server: initialize handshake, session required afterwards',
@@ -27,6 +91,24 @@ export const STANDARD = [
   { name: 'stream', alias: '/stream', protocol: 'legacy',
     description: 'tools/call answers as text/event-stream instead of JSON',
     handler: (ctx) => serveLegacy(ctx, { streamCalls: true }) },
+  { name: 'sse-multi', protocol: 'legacy',
+    description: 'tools/call answers as an SSE stream with a progress notification, the response, then a log message',
+    handler: (ctx) => serveSseMulti(ctx) },
+  { name: 'paged-tools', protocol: 'legacy',
+    description: 'tools/list returns two pages linked by nextCursor',
+    handler: (ctx) => servePagedTools(ctx) },
+  { name: 'no-prompts', protocol: 'legacy',
+    description: 'initialize omits prompts from capabilities',
+    handler: (ctx) => serveNoPrompts(ctx) },
+  { name: 'session-loss', protocol: 'legacy',
+    description: 'drops the first session on tools/call with 404 so the client must re-initialise',
+    handler: (ctx) => serveSessionLoss(ctx) },
+  { name: 'hang-call', protocol: 'legacy',
+    description: 'Normal, except that tools/call never answers (for cancelling a running call)',
+    handler: (ctx) => (ctx.body.method === 'tools/call' ? undefined : serveLegacy(ctx)) },
+  { name: 'sse-keepalive', protocol: 'legacy',
+    description: 'Every answer is an SSE stream: a log notification, the response, then keepalive comments with the stream held open (the spec only says SHOULD close)',
+    handler: (ctx) => serveLegacy({ ...ctx, reply: (status, obj, headers) => (status === 200 && obj !== undefined ? holdOpen(ctx.res, obj, headers) : ctx.reply(status, obj, headers)) }) },
   { name: 'slow-list', alias: '/slow-list', protocol: 'legacy',
     description: 'tools/list answers after 800ms with its own tool list, so a late answer is recognisable',
     handler: (ctx) => serveLegacy(ctx, { listTools: () => sleep(SLOW_LIST_MS).then(() => SLOW_LIST_TOOLS) }) },

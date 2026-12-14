@@ -17,8 +17,7 @@ npm run lint            # ESLint at zero findings; the complexity baseline only 
 make lint               # ESLint, markdownlint and codespell
 make docs               # the user manual in build/manual-site (needs: pip install --require-hashes -r docs/manual/requirements.txt)
 npm run dev             # local server on http://127.0.0.1:8787; restarts on core/host changes, UI edits show on reload
-npm run mock            # mock MCP server on http://127.0.0.1:8788/mcp; start the tester with MCP_TESTER_ALLOWED_TARGETS=http://127.0.0.1:8788
-npm run compliance -- <url>   # probe a server and grade it against the rule catalogue (--json, --header "Name: value")
+npm run mock            # mock MCP server on http://127.0.0.1:8788/mcp
 npm test                # all suites
 npm run test:trace      # acceptance-criteria traceability
 npm run check:readme    # README structure check
@@ -31,7 +30,7 @@ Edit `src/`, never `dist/`: `dist/` is generated and ignored by git. How the pie
 
 `npm test` runs every suite with Node's built-in runner:
 
-- **proxy**: the core against a mock server. Covers timing, timeouts, retries with backoff, network failures, Accept repair, header filtering and the allowlist. It also covers the mock server's scenario registry: discovery, the original paths as aliases, parallel instances, the delay knob, and that each violation scenario breaks the rule it names.
+- **proxy**: the core against a mock server. Covers timing, timeouts, retries with backoff (read-only requests only), the 8 MB response cap, SSE responses on held-open streams, network failures, Accept repair, header filtering and the allowlist. It also covers the mock server's scenario registry: discovery, the original paths as aliases, parallel instances, the delay knob, and that each violation scenario breaks the rule it names.
 - **hosts**: both Cloudflare bundles, executed as built, and the local server, including its security checks.
 - **ui-logic**: the shipped client JS in a VM. Covers the percentile and uptime maths, flap streaks, schema-based request suggestions and JSON-RPC ids.
 - **e2e**: Chromium drives the real UI through the local server to the mock MCP server. Covers both protocol eras, OAuth sign-in (pop-up and redirect), the `iss` mix-up rejection, client credentials, connect, filter, suggested requests, form and JSON execution, error responses, resources, prompts, log, diagnostics, theme, saved servers, timeouts and phone-width layout.
@@ -61,7 +60,7 @@ test('AC-QA-TRACE-01: covered AC passes', () => { /* ... */ });
 | Test (Node 22, 24) | No known vulnerability, and valid registry signatures | `npm audit && npm audit signatures` |
 | Test (Node 22, 24) | The build is reproducible: a rebuild from a fresh export is byte-identical | see the CI step |
 | Dependency review (pull requests) | No new dependency with a known vulnerability; skipped with a warning where the repository's dependency graph is off (`scripts/dependency-graph.mjs`) | not local |
-| CodeQL | Static analysis of every JavaScript file (security-extended queries) | not local |
+| CodeQL | Static analysis of every JavaScript file and of the workflows under `.github/workflows/` (security-extended queries) | not local |
 | Devcontainer (when it changes, and weekly) | The devcontainer builds and the full suite passes inside it | open the repository in a container |
 | Scorecard (`main`, weekly) | OpenSSF Scorecard, published to code scanning | not local |
 | Lint | ESLint at zero findings, the client ES5 and module-free, and the complexity ceilings (cyclomatic 10, cognitive 15, 60 lines per function, 500 per file) with a baseline of existing offenders that may only shrink | `npm run lint` |
@@ -71,11 +70,36 @@ test('AC-QA-TRACE-01: covered AC passes', () => { /* ... */ });
 | Docs lint | Every relative link and anchor in the Markdown resolves | `make links` |
 | Docs lint | The user manual builds in strict mode (a broken link or anchor fails it) | `make docs` |
 
-The docs-lint tools and MkDocs run in CI only; they are not project dependencies. `pre-commit install` runs markdownlint, codespell and the README and link checks before each commit (`.pre-commit-config.yaml`, hooks pinned by commit), and the devcontainer (`.devcontainer/`) boots to a working `npm test`, end-to-end tests included. MkDocs is pinned by hash in `docs/manual/requirements.txt` ([ADR 0006](docs/adr/0006-manual-with-mkdocs.md)).
+The docs-lint tools and MkDocs run in CI only; they are not project dependencies. `pre-commit install` runs markdownlint, codespell and the README, link and version checks before each commit (`.pre-commit-config.yaml`, hooks pinned by commit), and the devcontainer (`.devcontainer/`) boots to a working `npm test`, end-to-end tests included. MkDocs is pinned by hash in `docs/manual/requirements.txt` ([ADR 0006](docs/adr/0006-manual-with-mkdocs.md)).
 
 ## Releases
 
-The user manual is published to GitHub Pages by `.github/workflows/docs.yml` for each `v*` tag, or by hand from the Actions tab. There is no release pipeline yet: versions 0.8.0 to 0.10.0 were not tagged, and CI uploads `dist/` as the `mcp-tester-dist` artifact on every run. Automated, signed releases are tracked in [#54](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/54). Record user-visible changes in [`CHANGELOG.md`](CHANGELOG.md) under `Unreleased` as you make them.
+Every release increments the version by exactly 0.0.1 and is built from `feat/v<next-version>` (see [`docs/POLICIES.md`](docs/POLICIES.md#versioning)). `.github/workflows/release.yml` does the rest when a signed tag is pushed.
+
+**Before tagging**, on the release branch:
+
+1. `npm run version:bump`: sets the next version (exactly +0.0.1) in `package.json`, `package-lock.json`, `CLIENT_INFO` in `src/ui/js/state.js` and the README, and moves the `Unreleased` entries in `CHANGELOG.md` under a `## [X.Y.Z] - <date>` heading. `npm run version:check` (also run in CI) rejects any version that is not the last release or exactly the next one.
+2. Check the new changelog section reads well; edit its wording if needed.
+3. Write `docs/releases/vX.Y.Z.md`: the release's two to four highlights ([format](docs/releases/README.md)).
+4. Merge the release pull request into `main`.
+
+**Tagging** is done by a maintainer, on `main`, with a signed annotated tag whose message is exactly `MCP Tester vX.Y.Z`:
+
+```sh
+git tag -s vX.Y.Z -m "MCP Tester vX.Y.Z" && git push origin vX.Y.Z
+```
+
+**The workflow then**, in order, and stops at the first failure:
+
+1. Checks the tag: annotated, signed and verified by GitHub, message `MCP Tester vX.Y.Z`, pointing at a commit on `main`, and every version reference and the changelog heading match it.
+2. Builds `dist/`, a CycloneDX SBOM (`npm sbom`) and `SHA256SUMS` over every file.
+3. Attests build provenance for every file and binds the SBOM to them, both signed with Sigstore.
+4. Composes the notes (the highlights, GitHub's list of merged pull requests, the checksums, the full changelog link) and publishes the release.
+5. Reads the release back: downloads every file, checks it against `SHA256SUMS` and its provenance, and checks the notes and the tag signature.
+
+**A dry run** does everything except publish: it runs on pull requests that change the release machinery, and by hand from the Actions tab. Its files and notes are kept as a workflow artifact, and the notes appear in the run summary.
+
+The user manual is published to GitHub Pages by `.github/workflows/docs.yml` for the same tag.
 
 ## Deploying to Cloudflare by hand
 

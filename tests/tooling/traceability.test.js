@@ -117,3 +117,8 @@ test('AC-QA-TRACE-07: zero dependencies', () => {
   const out = execFileSync(process.execPath, ['scripts/check-traceability.mjs'], { cwd: isolated, encoding: 'utf8' });
   assert.match(out, /0 covered, 0 missing/);
 });
+
+test('AC-STAB-EPIC-01: No regression across the four releases', () => {
+  const out = execFileSync(process.execPath, [SCRIPT], { cwd: ROOT, encoding: 'utf8' });
+  assert.match(out, /0 missing, 0 pending, 0 unknown, 0 duplicate, 0 past milestone/);
+});
