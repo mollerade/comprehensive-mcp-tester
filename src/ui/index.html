@@ -18,7 +18,7 @@
 <body>
 
 <header class="header">
-  <button class="sidebar-toggle" onclick="toggleSidebar()" aria-label="Servers">
+  <button class="sidebar-toggle" data-action="toggleSidebar" aria-label="Servers">
     <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 5h12M3 9h12M3 13h12"/></svg>
   </button>
   <div class="header-logo">
@@ -30,22 +30,22 @@
   </div>
   <div class="header-row">
     <div class="url-bar">
-      <input type="url" id="urlInput" placeholder="https://your-server.com/mcp" spellcheck="false" autocapitalize="none" onkeydown="if(event.key==='Enter')handleConnect()">
-      <button class="icon-btn" id="saveBtn" onclick="openEditorForCurrent()" title="Save this server" aria-label="Save this server">
+      <input type="url" id="urlInput" placeholder="https://your-server.com/mcp" spellcheck="false" autocapitalize="none" data-keydown="connectOnEnter">
+      <button class="icon-btn" id="saveBtn" data-action="openEditorForCurrent" title="Save this server" aria-label="Save this server">
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 2.5h8a1 1 0 0 1 1 1v10l-5-3-5 3v-10a1 1 0 0 1 1-1z" id="saveBtnPath"/></svg>
       </button>
     </div>
-    <select id="versionSelect" aria-label="Protocol version" title="Protocol version: Auto tries 2026-07-28 and falls back to 2025-11-25" onchange="persistCurrent()">
+    <select id="versionSelect" aria-label="Protocol version" title="Protocol version: Auto tries 2026-07-28 and falls back to 2025-11-25" data-change="persistCurrent">
       <option value="auto">Auto</option>
       <option value="2026-07-28">2026-07-28</option>
       <option value="2025-11-25">2025-11-25</option>
     </select>
-    <button class="btn btn-primary" id="connectBtn" onclick="handleConnect()">Connect</button>
+    <button class="btn btn-primary" id="connectBtn" data-action="handleConnect">Connect</button>
     <div class="status-pill disconnected" id="statusPill">
       <span class="dot"></span>
       <span id="statusText">Disconnected</span>
     </div>
-    <button class="icon-btn" id="themeBtn" onclick="cycleTheme()" title="Theme: system" aria-label="Toggle theme"></button>
+    <button class="icon-btn" id="themeBtn" data-action="cycleTheme" title="Theme: system" aria-label="Toggle theme"></button>
   </div>
 </header>
 
@@ -56,7 +56,7 @@
   </div>
   <div class="control-group">
     Timeout
-    <input type="number" id="timeoutInput" value="15000" min="500" step="500" title="Milliseconds before the Worker aborts the request" onchange="persistCurrent()">
+    <input type="number" id="timeoutInput" value="15000" min="500" step="500" title="Milliseconds before the Worker aborts the request" data-change="persistCurrent">
   </div>
   <div class="control-group">
     Retries
@@ -64,31 +64,31 @@
       <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option>
     </select>
   </div>
-  <button class="btn btn-ghost btn-sm" onclick="showHeadersModal()">Headers <span class="hdr-count" id="hdrCount" hidden>0</span></button>
-  <button class="btn btn-ghost btn-sm" id="authBtn" onclick="openAuthModal()">Auth <span class="hdr-count" id="authBadge" hidden></span></button>
+  <button class="btn btn-ghost btn-sm" data-action="showHeadersModal">Headers <span class="hdr-count" id="hdrCount" hidden>0</span></button>
+  <button class="btn btn-ghost btn-sm" id="authBtn" data-action="openAuthModal">Auth <span class="hdr-count" id="authBadge" hidden></span></button>
   <div class="proxy-badge">&#x2713; Server-side proxy</div>
   <div class="control-group" style="margin-left:auto">
-    <button class="btn btn-ghost btn-sm" onclick="clearLog()">Clear Log</button>
-    <button class="btn btn-ghost btn-sm" onclick="toggleSidebar()">Servers</button>
+    <button class="btn btn-ghost btn-sm" data-action="clearLog">Clear Log</button>
+    <button class="btn btn-ghost btn-sm" data-action="toggleSidebar">Servers</button>
   </div>
 </div>
 
 <div class="app-body">
   <aside class="sidebar collapsed" id="sidebar">
     <div class="sidebar-header">Saved Servers
-      <button class="btn btn-ghost btn-sm" onclick="openEditorNew()">+ New</button>
+      <button class="btn btn-ghost btn-sm" data-action="openEditorNew">+ New</button>
     </div>
     <div class="sidebar-list" id="serverList"></div>
   </aside>
 
   <main class="main">
     <nav class="tab-bar">
-      <button class="tab-btn active" data-tab="tools" onclick="switchTab('tools')">Tools <span class="badge" id="toolsBadge">0</span></button>
-      <button class="tab-btn" data-tab="resources" onclick="switchTab('resources')">Resources <span class="badge" id="resourcesBadge">0</span></button>
-      <button class="tab-btn" data-tab="prompts" onclick="switchTab('prompts')">Prompts <span class="badge" id="promptsBadge">0</span></button>
-      <button class="tab-btn" data-tab="compliance" onclick="switchTab('compliance')">Compliance <span class="badge" id="complianceBadge" hidden>0</span></button>
-      <button class="tab-btn" data-tab="diag" onclick="switchTab('diag')">Diagnostics <span class="badge" id="diagBadge">0</span><span id="liveDot"></span></button>
-      <button class="tab-btn" data-tab="log" onclick="switchTab('log')">Log <span class="badge" id="logBadge">0</span></button>
+      <button class="tab-btn active" data-tab="tools" data-action="switchTab">Tools <span class="badge" id="toolsBadge">0</span></button>
+      <button class="tab-btn" data-tab="resources" data-action="switchTab">Resources <span class="badge" id="resourcesBadge">0</span></button>
+      <button class="tab-btn" data-tab="prompts" data-action="switchTab">Prompts <span class="badge" id="promptsBadge">0</span></button>
+      <button class="tab-btn" data-tab="compliance" data-action="switchTab">Compliance <span class="badge" id="complianceBadge" hidden>0</span></button>
+      <button class="tab-btn" data-tab="diag" data-action="switchTab">Diagnostics <span class="badge" id="diagBadge">0</span><span id="liveDot"></span></button>
+      <button class="tab-btn" data-tab="log" data-action="switchTab">Log <span class="badge" id="logBadge">0</span></button>
     </nav>
     <div class="tab-content" id="tabContent">
       <div class="empty-state">
@@ -114,8 +114,8 @@
       <textarea id="modalHeaders" rows="2" placeholder='{"Authorization": "Bearer ..."}'></textarea>
     </label>
     <div class="modal-actions">
-      <button class="btn btn-ghost" onclick="hideServerModal()">Cancel</button>
-      <button class="btn btn-primary" onclick="saveServerFromModal()">Save</button>
+      <button class="btn btn-ghost" data-action="hideServerModal">Cancel</button>
+      <button class="btn btn-primary" data-action="saveServerFromModal">Save</button>
     </div>
   </div>
 </div>
@@ -126,8 +126,8 @@
     <div style="font-size:12px;color:var(--ink-muted);line-height:1.5">Sent with every request to the current server — auth tokens, API keys, correlation IDs. JSON object format.</div>
     <textarea id="headersText" rows="5" placeholder='{"Authorization": "Bearer ..."}'></textarea>
     <div class="modal-actions">
-      <button class="btn btn-ghost" onclick="hideHeadersModal()">Cancel</button>
-      <button class="btn btn-primary" onclick="saveHeaders()">Apply</button>
+      <button class="btn btn-ghost" data-action="hideHeadersModal">Cancel</button>
+      <button class="btn btn-primary" data-action="saveHeaders">Apply</button>
     </div>
   </div>
 </div>

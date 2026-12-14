@@ -1,16 +1,14 @@
 /* ── Saved servers: one editor, three entry points (bookmark, edit, + New) ── */
-var editingServerIdx = -1;
-
 function renderServers() {
   var list = document.getElementById('serverList');
   if (!state.servers.length) { list.innerHTML = '<div style="padding:10px 8px;font-size:11px;color:var(--ink-muted)">Nothing saved yet \u2014 use the bookmark button next to the URL.</div>'; return; }
   var html = '';
   for (var i = 0; i < state.servers.length; i++) {
     var s = state.servers[i];
-    html += '<div class="server-item' + (state.activeServerId === i ? ' active' : '') + '" onclick="selectServer(' + i + ')" role="button" tabindex="0">';
+    html += '<div class="server-item' + (state.activeServerId === i ? ' active' : '') + '" data-action="selectServer" data-idx="' + i + '" role="button" tabindex="0">';
     html += '<span class="server-name">' + esc(s.name || s.url) + '</span>';
-    html += '<button class="row-btn" onclick="event.stopPropagation();openEditorFor(' + i + ')" title="Edit" aria-label="Edit server">&#9998;</button>';
-    html += '<button class="row-btn" onclick="event.stopPropagation();deleteServer(' + i + ')" title="Delete" aria-label="Delete server">&#10005;</button></div>';
+    html += '<button class="row-btn" data-action="openEditorFor" data-stop="1" data-idx="' + i + '" title="Edit" aria-label="Edit server">&#9998;</button>';
+    html += '<button class="row-btn" data-action="deleteServer" data-stop="1" data-idx="' + i + '" title="Delete" aria-label="Delete server">&#10005;</button></div>';
   }
   list.innerHTML = html;
 }

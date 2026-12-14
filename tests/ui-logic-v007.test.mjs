@@ -14,7 +14,7 @@ function loadClient() {
     getBoundingClientRect: () => ({ width: 100, height: 50 }),
   });
   const ctx = {
-    document: { getElementById: el, querySelectorAll: () => [], createElement: el, body: el(), documentElement: el() },
+    document: { getElementById: el, querySelectorAll: () => [], createElement: el, addEventListener() {}, body: el(), documentElement: el() },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     window: { innerWidth: 1200, innerHeight: 800, addEventListener() {} },

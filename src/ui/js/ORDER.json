@@ -5,10 +5,13 @@
   "util.js",
   "sse.js",
   "transport.js",
-  "auth.js",
+  "auth-core.js",
+  "auth-flows.js",
+  "auth-view.js",
   "auth-refresh.js",
   "auth-ui.js",
   "schema.js",
+  "diagnostics-chart.js",
   "diagnostics.js",
   "compliance.js",
   "compliance-view.js",
@@ -16,5 +19,6 @@
   "log.js",
   "servers.js",
   "escape.js",
+  "events.js",
   "main.js"
 ]

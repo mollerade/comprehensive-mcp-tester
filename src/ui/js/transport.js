@@ -191,7 +191,7 @@ function handleResponse(res, method, source, gen, requestId, reqCtx) {
 
 function noteSessionAndAuth(res, source) {
   var sid = res.get('mcp-session-id');
-  if (sid && source !== 'probe' && (!state.connected || state.reinitializing)) state.sessionId = sid;
+  if (sid && source !== 'probe' && (!state.connected || state.reinitializing)) sessionSet(sid);
   if (res.status === 401 || res.status === 403) noteAuthChallenge(res.status, res.get('www-authenticate'));
 }
 
@@ -260,7 +260,7 @@ function sendBody(body, source, signal) {
 
 function reinitAndRetry(body, source, signal, gen) {
   state.reinitializing = true;
-  state.sessionId = null;
+  sessionSet(null);
   return legacyConnect(state.protocolVersion || LEGACY_VERSION).then(function(initRes) {
     state.reinitializing = false;
     if (initRes.error || isStale(gen)) return { isErr: true, data: { error: initRes.error || { message: 'stale' } } };
@@ -308,11 +308,7 @@ function handleConnect() {
   if (state.connected) { disconnect(); return; }
   var url = document.getElementById('urlInput').value.trim();
   if (!url) { showToast('Enter a server URL first', 'err'); return; }
-  state.serverUrl = url;
-  state.transport = 'streamable';
-  state.connecting = true;
-  state.era = null; state.protocolVersion = null; state.sessionId = null;
-  var gen = ++state.generation;
+  var gen = connectStart(url);
   var startedAt = Date.now();
   persistCurrent();
   setStatus('connecting', 'Connecting...');
@@ -331,8 +327,7 @@ function handleConnect() {
 }
 
 function connectFailed(error, startedAt) {
-  state.connecting = false;
-  state.era = null; state.protocolVersion = null;
+  connectFail();
   document.getElementById('connectBtn').textContent = 'Connect';
   document.getElementById('connectBtn').className = 'btn btn-primary';
   if (auth.challenge && auth.challenge.at >= startedAt) {
@@ -346,9 +341,7 @@ function connectFailed(error, startedAt) {
 }
 
 function showConnected(info) {
-  state.serverInfo = info;
-  state.connected = true;
-  state.connecting = false;
+  connected(info);
   var si = (state.serverInfo.serverInfo || {});
   var label = 'Connected';
   if (si.name) label += ' \u00b7 ' + si.name + (si.version ? ' ' + si.version : '');
@@ -405,12 +398,12 @@ function pickVersion(supported, ours) {
 }
 
 function discoverAs(version) {
-  state.era = 'modern'; state.protocolVersion = version;
+  eraSet('modern', version);
   return sendBody(buildBody('server/discover', {}), 'detect').then(function(r) {
     if (r.stale) return { error: r.data.error, stale: true };
     var result = r.data && r.data.result;
     if (!r.isErr && result) return { info: discoverInfo(result, version) };
-    state.era = null; state.protocolVersion = null;
+    eraSet(null, null);
     return { transportOk: r.transportOk, status: r.status, data: r.data || {},
              error: (r.data && r.data.error) || { message: (r.diag && r.diag.errorDetail) || ('HTTP ' + r.status) } };
   });
@@ -428,13 +421,13 @@ function discoverInfo(result, version) {
 }
 
 function legacyConnect(version) {
-  state.era = 'legacy';
+  eraSet('legacy');
   return rpc('initialize', {
     protocolVersion: version, capabilities: {}, clientInfo: CLIENT_INFO
   }).then(function(res) {
     if (res.error) return res;
     var info = res.result || {};
-    state.protocolVersion = info.protocolVersion || version;
+    eraSet('legacy', info.protocolVersion || version);
     return { info: info };
   });
 }
@@ -444,11 +437,7 @@ function disconnect() {
     var delHeaders = copyHeaders({ 'mcp-session-id': state.sessionId }, authHeaders());
     proxyFetch(state.serverUrl, { method: 'DELETE', headers: delHeaders }).catch(function(){});
   }
-  state.generation++;
-  state.connected = false; state.sessionId = null; state.reinitializing = false;
-  state.era = null; state.protocolVersion = null;
-  state.tools = []; state.resources = []; state.prompts = [];
-  state.serverInfo = null; state.drafts = {};
+  disconnectState();
   setStatus('disconnected', 'Disconnected');
   document.getElementById('statusPill').title = '';
   document.getElementById('connectBtn').textContent = 'Connect';

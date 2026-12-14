@@ -28,24 +28,26 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { proxyMcp, parseAllowedOrigins } from '../core/proxy.js';
 import { logProxyCall } from '../core/proxy-log.js';
-import { runComplianceCheck } from '../core/compliance/run.js';
 import { parseConfig, describeConfig, CONFIG_VARS } from '../core/config.js';
-import { clientMetadataDocument, CLIENT_METADATA_PATH, CALLBACK_PATH } from '../core/oauth-client.js';
-import { CONTENT_SECURITY_POLICY, baseHeaders } from '../core/security-headers.js';
-import { assembleHtml } from '../ui/assemble.js';
+import { clientMetadataDocument } from '../core/oauth-client.js';
+import { contentSecurityPolicy, baseHeaders } from '../core/security-headers.js';
+import { matchRoute } from '../core/routes.js';
+import { assembleHtml, scriptHash } from '../ui/assemble.js';
 
 const APP_VERSION = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'package.json'), 'utf8')).version;
 const DEV_MODE = process.env.npm_lifecycle_event === 'dev' || process.env.NODE_ENV === 'development';
 let cachedHtml = null;
 let cachedGzip = null;
+let cachedCsp = null;
 
 function pagePayload() {
   if (DEV_MODE || !cachedHtml) {
     const html = assembleHtml();
     cachedHtml = Buffer.from(html, 'utf8');
     cachedGzip = gzipSync(cachedHtml);
+    cachedCsp = contentSecurityPolicy(scriptHash());
   }
-  return { raw: cachedHtml, gzip: cachedGzip };
+  return { raw: cachedHtml, gzip: cachedGzip, csp: cachedCsp };
 }
 
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -93,7 +95,6 @@ function readBody(req) {
   });
 }
 
-const POST_ROUTES = new Map([['/proxy', proxyMcp], ['/compliance', runComplianceCheck]]);
 
 function readJsonPayload(raw) {
   try { return { ok: true, payload: JSON.parse(raw) }; }
@@ -137,7 +138,7 @@ async function serveProxy(req, res, hostHeader, ctx) {
 function servePage(req, res) {
   const page = pagePayload();
   const useGzip = String(req.headers['accept-encoding'] || '').includes('gzip');
-  const headers = { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': CONTENT_SECURITY_POLICY, 'Vary': 'Accept-Encoding' };
+  const headers = { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': page.csp, 'Vary': 'Accept-Encoding' };
   if (useGzip) headers['Content-Encoding'] = 'gzip';
   return send(res, 200, headers, useGzip ? page.gzip : page.raw);
 }
@@ -147,8 +148,15 @@ function serveHealthz(res, config, limits) {
   return sendJson(res, 200, { ok: true, version: APP_VERSION, policy: describeConfig(effective) });
 }
 
-function isPagePath(method, pathname) {
-  return method === 'GET' && (pathname === '/' || pathname === CALLBACK_PATH);
+function dispatchRequest(req, res, url, hostHeader, ctx) {
+  const match = matchRoute(req.method, url.pathname);
+  if (match.kind === 'ui') return servePage(req, res);
+  if (match.kind === 'healthz') return serveHealthz(res, ctx.config, ctx.limits);
+  if (match.kind === 'cimd') return sendJson(res, 200, clientMetadataDocument('http://' + hostHeader));
+  if (match.kind === 'post') return serveProxy(req, res, hostHeader, { fetch: ctx.fetch, limits: ctx.limits, log: ctx.log, run: match.run });
+  // No CORS grants: preflights from other origins get no Access-Control headers and fail
+  if (match.kind === 'options') return send(res, 204, {}, '');
+  return send(res, 404, { 'Content-Type': 'text/plain' }, 'Not found');
 }
 
 /**
@@ -183,23 +191,7 @@ export function createServer(opts = {}) {
           'Unrecognised Host header. Set MCP_TESTER_ALLOWED_HOSTS to serve this hostname.');
       }
       const url = new URL(req.url, 'http://' + hostHeader);
-
-      // The OAuth callback is the same page: it hands the result to the window that opened it
-      if (isPagePath(req.method, url.pathname)) return servePage(req, res);
-
-      if (req.method === 'GET' && url.pathname === '/healthz') return serveHealthz(res, config, limits);
-
-      if (req.method === 'GET' && url.pathname === CLIENT_METADATA_PATH) {
-        return sendJson(res, 200, clientMetadataDocument('http://' + hostHeader));
-      }
-
-      const postRun = req.method === 'POST' ? POST_ROUTES.get(url.pathname) : null;
-      if (postRun) return serveProxy(req, res, hostHeader, { fetch: doFetch, limits, log, run: postRun });
-
-      // No CORS grants: preflights from other origins get no Access-Control headers and fail
-      if (req.method === 'OPTIONS') return send(res, 204, {}, '');
-
-      return send(res, 404, { 'Content-Type': 'text/plain' }, 'Not found');
+      return await dispatchRequest(req, res, url, hostHeader, { config, limits, fetch: doFetch, log });
     } catch (err) {
       return sendInternalError(res, err);
     }

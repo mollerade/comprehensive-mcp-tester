@@ -15,7 +15,8 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join, relative } from 'node:path';
 import vm from 'node:vm';
 import { CONFIG_VARS } from '../src/core/config.js';
-import { assembleHtml } from '../src/ui/assemble.js';
+import { contentSecurityPolicy } from '../src/core/security-headers.js';
+import { assembleHtml, scriptHash } from '../src/ui/assemble.js';
 import { isMain } from './is-main.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -61,7 +62,7 @@ const CORE_FILES = [
   'src/core/compliance/rules/json-schema.js', 'src/core/compliance/rules/jsonrpc.js', 'src/core/compliance/rules/transport.js',
   'src/core/compliance/rules/lifecycle.js', 'src/core/compliance/rules/results.js', 'src/core/compliance/rules/tools.js',
   'src/core/compliance/rules/resources.js', 'src/core/compliance/rules/auth.js', 'src/core/compliance/catalogue.js', 'src/core/compliance/engine.js',
-  'src/core/compliance/report.js', 'src/core/compliance/run.js',
+  'src/core/compliance/report.js', 'src/core/compliance/run.js', 'src/core/routes.js',
 ];
 
 /** Embed arbitrary text as a JS template literal. */
@@ -103,8 +104,17 @@ function banner(format) {
 
 export const DEFAULT_MAX_WORKER_BYTES = 512 * 1024;
 
+function assertStrictScriptCsp(hash) {
+  const csp = contentSecurityPolicy(hash);
+  const scriptSrc = csp.split(';').map((d) => d.trim()).find((d) => d.startsWith('script-src')) || '';
+  if (!scriptSrc.includes("'sha256-" + hash + "'") || scriptSrc.includes("'unsafe-inline'")) {
+    throw new Error('CSP script-src must carry a sha256 hash and no unsafe-inline');
+  }
+}
+
 /** The build's checks on its own output; throws on the first failure, before anything is written */
-function selfCheck(html, sw, mod, maxWorkerBytes = DEFAULT_MAX_WORKER_BYTES) {
+function selfCheck(html, sw, mod, hash, maxWorkerBytes = DEFAULT_MAX_WORKER_BYTES) {
+  assertStrictScriptCsp(hash);
   const roundTrip = vm.runInNewContext(toTemplateLiteral(html));
   if (roundTrip !== html) throw new Error('HTML template literal does not round-trip');
   new vm.Script(sw, { filename: 'worker.js' });                    // throws on syntax error
@@ -121,11 +131,13 @@ export function build({ write = true, coreDir = join(ROOT, 'src', 'core'), maxWo
   const platform = platformViolations(coreDir);
   if (platform.length) throw new Error('src/core must stay platform-free:\n  ' + platform.join('\n  '));
   const html = assembleHtml();
+  const hash = scriptHash();
   const core = CORE_FILES
     .map((f) => stripModuleSyntax(readFileSync(join(ROOT, f), 'utf8'))).join('\n');
   const host = stripModuleSyntax(readFileSync(join(ROOT, 'src/hosts/cloudflare.js'), 'utf8'));
   const htmlConst = 'const HTML = ' + toTemplateLiteral(html) + ';\n' +
-    'const VERSION = ' + JSON.stringify(pkg.version) + ';\n\n';
+    'const VERSION = ' + JSON.stringify(pkg.version) + ';\n' +
+    'const SCRIPT_HASH = ' + JSON.stringify(hash) + ';\n\n';
 
   const sw = banner('sw') + htmlConst + core + '\n' + host + '\n' +
     'addEventListener("fetch", function (event) {\n' +
@@ -143,7 +155,7 @@ export function build({ write = true, coreDir = join(ROOT, 'src', 'core'), maxWo
     '  },\n' +
     '};\n';
 
-  selfCheck(html, sw, mod, maxWorkerBytes);
+  selfCheck(html, sw, mod, hash, maxWorkerBytes);
 
   if (write) {
     mkdirSync(DIST, { recursive: true });
@@ -151,7 +163,7 @@ export function build({ write = true, coreDir = join(ROOT, 'src', 'core'), maxWo
     writeFileSync(join(DIST, 'worker.js'), sw);
     writeFileSync(join(DIST, 'worker.mjs'), mod);
   }
-  return { html, sw, mod };
+  return { html, sw, mod, scriptHash: hash };
 }
 
 if (isMain(import.meta.url)) {

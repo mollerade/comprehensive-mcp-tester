@@ -9,6 +9,7 @@
  * order listed in js/ORDER.json. Order matters only for top-level statements
  * (state.js first, main.js last); functions are hoisted.
  */
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -22,6 +23,11 @@ export function jsOrder() {
 /** Concatenated client JS, exactly as it appears inside the page's <script>. */
 export function assembleJs() {
   return jsOrder().map((f) => readFileSync(join(UI_DIR, 'js', f), 'utf8')).join('');
+}
+
+/** Base64 SHA-256 hash of the exact inline <script> text for CSP script-src. */
+export function scriptHash(js = assembleJs()) {
+  return createHash('sha256').update('\n' + js, 'utf8').digest('base64');
 }
 
 export function assembleHtml() {

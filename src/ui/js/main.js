@@ -1,5 +1,6 @@
 /* ── Init ── */
 document.getElementById('appVersion').textContent = 'v' + CLIENT_INFO.version;
+bindDelegatedEvents();
 if (location.pathname === '/oauth/callback' && !isRedirectCallback()) {
   finishOAuthPopup();
 } else {

@@ -5,7 +5,13 @@
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { assembleJs } from '../src/ui/assemble.js';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { jsOrder } from '../src/ui/assemble.js';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const UI_JS_DIR = join(ROOT, 'src', 'ui', 'js');
 
 function loadClient() {
   const el = () => ({
@@ -15,7 +21,7 @@ function loadClient() {
     getBoundingClientRect: () => ({ width: 100, height: 50 }),
   });
   const ctx = {
-    document: { getElementById: el, querySelectorAll: () => [], createElement: el, body: el(), documentElement: el() },
+    document: { getElementById: el, querySelectorAll: () => [], createElement: el, addEventListener() {}, body: el(), documentElement: el() },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     window: { innerWidth: 1200, innerHeight: 800, addEventListener() {} },
@@ -28,7 +34,10 @@ function loadClient() {
   };
   ctx.globalThis = ctx;
   vm.createContext(ctx);
-  vm.runInContext(assembleJs(), ctx, { filename: 'client.js' });
+  for (const f of jsOrder()) {
+    const filename = join(UI_JS_DIR, f);
+    new vm.Script(readFileSync(filename, 'utf8'), { filename }).runInContext(ctx);
+  }
   return ctx;
 }
 
@@ -435,4 +444,52 @@ describe('redirect fallback', () => {
     assert.match(last.detail, /client secret/i);
     assert.equal(c.auth.busy, false);
   });
+});
+
+test('AC-REFAC-HOTSPOTS-02: Chart geometry tested', () => {
+  const probes = [
+    { t: 1, ok: true, ms: 50 },
+    { t: 2, ok: true, ms: 80 },
+    { t: 3, ok: false, ms: null },
+    { t: 4, ok: true, ms: 120 },
+    { t: 5, ok: false, ms: null },
+  ];
+  const g = c.chartGeometry(probes, 600, 150, { slowMs: 2000 });
+  assert.equal(g.segments.length, 1);
+  assert.equal(g.segments[0].length, 2);
+  assert.equal(g.dots.length, 1);
+  assert.equal(g.dots[0].i, 3);
+  assert.equal(g.failures.length, 2);
+});
+
+test('AC-REFAC-HOTSPOTS-03: Suggestions follow $ref and anyOf', () => {
+  const schema = {
+    type: 'object',
+    $defs: {
+      Name: { type: 'string', minLength: 1 },
+    },
+    properties: {
+      byRef: { $ref: '#/$defs/Name' },
+      byAnyOf: { anyOf: [{ type: 'null' }, { type: 'integer', exclusiveMinimum: 0 }] },
+    },
+    required: ['byRef', 'byAnyOf'],
+  };
+  const args = c.suggestArgs(schema);
+  assert.notEqual(args.byRef, null);
+  assert.equal(typeof args.byRef, 'string');
+  assert.notEqual(args.byAnyOf, null);
+  assert.equal(args.byAnyOf, 1);
+});
+
+test('AC-REFAC-STORE-01: Transitions are the only writers', () => {
+  const re = /\bstate\.(connected|connecting|sessionId|serverUrl|era|protocolVersion|generation|serverInfo)\s*=(?!=)/;
+  const offenders = [];
+  for (const f of jsOrder()) {
+    if (f === 'state.js') continue;
+    const lines = readFileSync(join(UI_JS_DIR, f), 'utf8').split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      if (re.test(lines[i])) offenders.push(`${f}:${i + 1}: ${lines[i].trim()}`);
+    }
+  }
+  assert.deepEqual(offenders, []);
 });

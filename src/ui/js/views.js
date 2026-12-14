@@ -35,8 +35,8 @@ function renderTab() {
   var f = state.filters[tab] || '';
   var html = '<div class="filter-bar">';
   html += '<div class="filter-input"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14" stroke-linecap="round"/></svg>';
-  html += '<input type="text" id="listFilter" placeholder="Filter ' + noun + ' by name or description\u2026" spellcheck="false" autocapitalize="none" value="' + esc(f) + '" oninput="onFilterInput()">';
-  html += f ? '<button class="filter-clear" onclick="clearFilter()" aria-label="Clear filter">&#10005;</button>' : '';
+  html += '<input type="text" id="listFilter" placeholder="Filter ' + noun + ' by name or description\u2026" spellcheck="false" autocapitalize="none" value="' + esc(f) + '" data-input="onFilterInput">';
+  html += f ? '<button class="filter-clear" data-action="clearFilter" aria-label="Clear filter">&#10005;</button>' : '';
   html += '</div><span class="filter-count" id="filterCount"></span></div>';
   html += '<div id="itemListWrap">' + renderItemList(tab) + '</div>';
   ct.innerHTML = html;
@@ -67,7 +67,7 @@ function renderItemList(tab) {
     shown++;
     var item = items[i], name = item.name || item.uri || ('Item ' + i), desc = item.description || '';
     var isExp = state.expandedItem === (type + '-' + i);
-    html += '<div class="item-card' + (isExp ? ' expanded' : '') + '" onclick="toggleItem(\'' + type + '\',' + i + ')">';
+    html += '<div class="item-card' + (isExp ? ' expanded' : '') + '" data-action="toggleItem" data-type="' + type + '" data-idx="' + i + '">';
     html += '<div class="item-card-header"><span class="item-card-name">' + esc(name) + '</span><span class="item-card-type type-' + type + '">' + type + '</span></div>';
     if (desc) html += '<div class="item-card-desc">' + esc(desc) + '</div>';
     if (isExp) html += renderDetail(type, item, i);
@@ -123,75 +123,66 @@ function propSchema(v) {
   return v && typeof v === 'object' ? v : {};
 }
 
+function renderParamControl(idx, key, n, pt, isObj) {
+  var idAttr = esc('param-' + idx + '-' + n);
+  if (isObj) return '<textarea class="param-input" id="' + idAttr + '" rows="3" data-input="saveFormDraft" data-key="' + key + '" data-idx="' + idx + '"></textarea>';
+  if (pt === 'boolean') return '<select class="param-input" id="' + idAttr + '" style="appearance:auto" data-change="saveFormDraft" data-key="' + key + '" data-idx="' + idx + '"><option value="">-</option><option value="true">true</option><option value="false">false</option></select>';
+  var inputType = (pt === 'number' || pt === 'integer') ? 'number' : 'text';
+  return '<input class="param-input" id="' + idAttr + '" type="' + inputType + '" data-input="saveFormDraft" data-key="' + key + '" data-idx="' + idx + '">';
+}
+
+function renderParamRow(idx, key, n, rawProp, req) {
+  var p = propSchema(rawProp), pt = p.type || 'string', isObj = pt === 'object' || pt === 'array';
+  var reqd = req.indexOf(n) !== -1;
+  var html = '<div class="param-row"><div class="param-name">' + esc(n);
+  html += '<span class="param-type">' + esc(String(pt)) + '</span>';
+  html += '<span class="param-tag ' + (reqd ? 'req' : 'opt') + '">' + (reqd ? 'required' : 'optional') + '</span></div>';
+  if (p.description) html += '<div class="param-desc">' + esc(p.description) + '</div>';
+  return html + renderParamControl(idx, key, n, pt, isObj) + '</div>';
+}
+
+function renderToolFormFields(idx, key, props, req) {
+  var keys = Object.keys(props);
+  if (!keys.length) return '<div style="font-size:12px;color:var(--ink-muted);margin-bottom:8px">This tool takes no parameters.</div>';
+  var html = '';
+  for (var j = 0; j < keys.length; j++) html += renderParamRow(idx, key, keys[j], props[keys[j]], req);
+  return html;
+}
+
 /* ── Tool detail: Form / JSON editor with suggested request ── */
 function renderToolDetail(tool, idx) {
-  var key = 'tool-' + idx;
-  var d = getDraft(key);
+  var key = 'tool-' + idx, d = getDraft(key);
   var schema = tool.inputSchema || {}, props = schema.properties || {}, req = schema.required || [];
-  var keys = Object.keys(props);
-  var html = '<div class="detail-panel" onclick="event.stopPropagation()">';
-
+  var html = '<div class="detail-panel" data-action="stopPropagation" data-stop="1">';
   if (tool.inputSchema) {
     html += '<details class="schema-details schema-section"><summary>Input schema</summary><div class="result-box">' + esc(JSON.stringify(tool.inputSchema, null, 2)) + '</div></details>';
   }
-
   html += '<div class="mode-tabs">';
-  html += '<button class="mode-tab' + (d.mode === 'form' ? ' active' : '') + '" onclick="setMode(\'' + key + '\',\'form\')">Form</button>';
-  html += '<button class="mode-tab' + (d.mode === 'json' ? ' active' : '') + '" onclick="setMode(\'' + key + '\',\'json\')">JSON request</button>';
+  html += '<button class="mode-tab' + (d.mode === 'form' ? ' active' : '') + '" data-action="setMode" data-key="' + key + '" data-mode="form">Form</button>';
+  html += '<button class="mode-tab' + (d.mode === 'json' ? ' active' : '') + '" data-action="setMode" data-key="' + key + '" data-mode="json">JSON request</button>';
   html += '</div>';
-
-  // Form mode
-  html += '<div id="form-' + key + '"' + (d.mode === 'json' ? ' hidden' : '') + '>';
-  if (keys.length) {
-    for (var j = 0; j < keys.length; j++) {
-      var n = keys[j], p = propSchema(props[n]), pt = p.type || 'string', isObj = pt === 'object' || pt === 'array';
-      var reqd = req.indexOf(n) !== -1;
-      html += '<div class="param-row"><div class="param-name">' + esc(n);
-      html += '<span class="param-type">' + esc(String(pt)) + '</span>';
-      html += '<span class="param-tag ' + (reqd ? 'req' : 'opt') + '">' + (reqd ? 'required' : 'optional') + '</span></div>';
-      if (p.description) html += '<div class="param-desc">' + esc(p.description) + '</div>';
-      // The property name is server-controlled, so it must be escaped before it enters
-      // the id attribute (esc() neutralises " < > & in a double-quoted value). The browser
-      // decodes the entities back, so getElementById() still matches the raw name.
-      var inputId = 'param-' + idx + '-' + n, idAttr = esc(inputId);
-      if (isObj) html += '<textarea class="param-input" id="' + idAttr + '" rows="3" oninput="saveFormDraft(\'' + key + '\',' + idx + ')"></textarea>';
-      else if (pt === 'boolean') html += '<select class="param-input" id="' + idAttr + '" style="appearance:auto" onchange="saveFormDraft(\'' + key + '\',' + idx + ')"><option value="">-</option><option value="true">true</option><option value="false">false</option></select>';
-      else html += '<input class="param-input" id="' + idAttr + '" type="' + (pt === 'number' || pt === 'integer' ? 'number' : 'text') + '" oninput="saveFormDraft(\'' + key + '\',' + idx + ')">';
-      html += '</div>';
-    }
-  } else {
-    html += '<div style="font-size:12px;color:var(--ink-muted);margin-bottom:8px">This tool takes no parameters.</div>';
-  }
-  html += '</div>';
-
-  // JSON mode: the full editable JSON-RPC request
+  html += '<div id="form-' + key + '"' + (d.mode === 'json' ? ' hidden' : '') + '>' + renderToolFormFields(idx, key, props, req) + '</div>';
   html += '<div id="json-' + key + '"' + (d.mode === 'form' ? ' hidden' : '') + '>';
-  html += '<textarea class="param-input json-editor" id="jsonta-' + key + '" spellcheck="false" oninput="onJsonEdit(\'' + key + '\')"></textarea>';
-  html += '<div class="json-hint" id="jsonhint-' + key + '">Full JSON-RPC request \u2014 edit anything; "id" is assigned automatically at send.</div>';
-  html += '</div>';
-
-  html += '<div class="detail-actions">';
-  html += '<button class="btn btn-primary" onclick="invokeTool(' + idx + ')" id="invoke-' + idx + '">Execute</button>';
-  html += '<button class="btn btn-ghost btn-sm" onclick="resetSuggestion(\'' + key + '\',' + idx + ')">Reset to suggested</button>';
-  html += '</div>';
-
-  html += '<div class="result-area" id="rr-' + key + '"></div></div>';
-  return html;
+  html += '<textarea class="param-input json-editor" id="jsonta-' + key + '" spellcheck="false" data-input="onJsonEdit" data-key="' + key + '"></textarea>';
+  html += '<div class="json-hint" id="jsonhint-' + key + '">Full JSON-RPC request \u2014 edit anything; "id" is assigned automatically at send.</div></div>';
+  html += '<div class="detail-actions"><button class="btn btn-primary" data-action="invokeTool" data-idx="' + idx + '" id="invoke-' + idx + '">Execute</button>';
+  html += '<button class="btn btn-ghost btn-sm" data-action="resetSuggestion" data-key="' + key + '" data-idx="' + idx + '">Reset to suggested</button></div>';
+  return html + '<div class="result-area" id="rr-' + key + '"></div></div>';
 }
 
 function renderResourceDetail(res, idx) {
   var key = 'resource-' + idx;
-  var html = '<div class="detail-panel" onclick="event.stopPropagation()">';
+  var html = '<div class="detail-panel" data-action="stopPropagation" data-stop="1">';
   if (res.uri) html += '<div class="schema-section"><div class="schema-label">URI</div><div class="result-box">' + esc(res.uri) + '</div></div>';
   if (res.mimeType) html += '<div style="font-size:11px;color:var(--ink-muted)">Type: ' + esc(res.mimeType) + '</div>';
-  html += '<div class="detail-actions"><button class="btn btn-primary btn-sm" onclick="readResource(' + idx + ')" id="read-res-' + idx + '">Read</button></div>';
+  html += '<div class="detail-actions"><button class="btn btn-primary btn-sm" data-action="readResource" data-idx="' + idx + '" id="read-res-' + idx + '">Read</button></div>';
   html += '<div class="result-area" id="rr-' + key + '"></div></div>';
   return html;
 }
 
 function renderPromptDetail(prompt, idx) {
   var key = 'prompt-' + idx;
-  var args = prompt.arguments || [], html = '<div class="detail-panel" onclick="event.stopPropagation()">';
+  var args = prompt.arguments || [], html = '<div class="detail-panel" data-action="stopPropagation" data-stop="1">';
   if (args.length) {
     html += '<div class="schema-section"><div class="schema-label">Arguments</div>';
     for (var j = 0; j < args.length; j++) {
@@ -205,9 +196,29 @@ function renderPromptDetail(prompt, idx) {
     }
     html += '</div>';
   }
-  html += '<div class="detail-actions"><button class="btn btn-primary btn-sm" onclick="getPrompt(' + idx + ')" id="get-prompt-' + idx + '">Get Prompt</button></div>';
+  html += '<div class="detail-actions"><button class="btn btn-primary btn-sm" data-action="getPrompt" data-idx="' + idx + '" id="get-prompt-' + idx + '">Get Prompt</button></div>';
   html += '<div class="result-area" id="rr-' + key + '"></div></div>';
   return html;
+}
+
+function hydrateParamInput(el, val, prop, root) {
+  if (val !== undefined && val !== null && val !== '') { el.value = val; return; }
+  var sug = suggestValue(prop, 0, root);
+  if (sug !== null && sug !== undefined) el.placeholder = typeof sug === 'object' ? JSON.stringify(sug) : String(sug);
+}
+
+function hydrateTool(idx, key, d) {
+  var tool = state.tools[idx];
+  if (!tool) return;
+  var schema = tool.inputSchema || {}, props = schema.properties || {};
+  var vals = d.formVals || suggestedFormVals(schema);
+  var keys = Object.keys(props);
+  for (var i = 0; i < keys.length; i++) {
+    var el = document.getElementById('param-' + idx + '-' + keys[i]);
+    if (el) hydrateParamInput(el, vals[keys[i]], props[keys[i]], schema);
+  }
+  var ta = document.getElementById('jsonta-' + key);
+  if (ta) ta.value = d.jsonDirty && d.jsonText != null ? d.jsonText : suggestedJson(idx);
 }
 
 /* ── Hydration: fill values after innerHTML render (avoids attribute-escaping
@@ -216,35 +227,8 @@ function hydrateExpanded() {
   var exp = state.expandedItem;
   if (!exp) return;
   var parts = exp.split('-'), type = parts[0], idx = parseInt(parts[1], 10);
-  var key = exp;
-  var d = getDraft(key);
-
-  if (type === 'tool') {
-    var tool = state.tools[idx];
-    if (!tool) return;
-    var schema = tool.inputSchema || {}, props = schema.properties || {};
-    var vals = d.formVals || suggestedFormVals(schema);
-    var keys = Object.keys(props);
-    for (var i = 0; i < keys.length; i++) {
-      var el = document.getElementById('param-' + idx + '-' + keys[i]);
-      if (!el) continue;
-      var v = vals[keys[i]];
-      if (v !== undefined && v !== null && v !== '') el.value = v;
-      else {
-        var sug = suggestValue(props[keys[i]], 0);
-        if (sug !== null && sug !== undefined) {
-          el.placeholder = typeof sug === 'object' ? JSON.stringify(sug) : String(sug);
-        }
-      }
-    }
-    var ta = document.getElementById('jsonta-' + key);
-    if (ta) ta.value = d.jsonDirty && d.jsonText != null ? d.jsonText : suggestedJson(idx);
-    renderReqRes(key);
-  } else if (type === 'prompt') {
-    renderReqRes(key);
-  } else {
-    renderReqRes(key);
-  }
+  if (type === 'tool') hydrateTool(idx, exp, getDraft(exp));
+  renderReqRes(exp);
 }
 
 /* form values that a fresh suggestion would produce (strings, for inputs) */
@@ -340,7 +324,7 @@ function renderResponseBlock(key, d) {
   var resErr = d.lastRes && (d.lastRes.error || (d.lastRes.result && d.lastRes.result.isError));
   var h = outputSchemaWarnings(key, d.lastRes);
   h += '<div class="rr-block ' + (resErr ? 'rr-err' : 'rr-res') + '">';
-  h += '<div class="rr-head"><span class="rr-tag ' + (resErr ? 'err' : 'res') + '">Response</span><span class="rr-dir">server \u2192 browser</span><button class="copy-btn" onclick="copyFromStore(\'' + key + '\',\'res\')">Copy</button></div>';
+  h += '<div class="rr-head"><span class="rr-tag ' + (resErr ? 'err' : 'res') + '">Response</span><span class="rr-dir">server \u2192 browser</span><button class="copy-btn" data-action="copyFromStore" data-key="' + key + '" data-part="res">Copy</button></div>';
   return h + '<div class="result-box">' + esc(JSON.stringify(d.lastRes, null, 2)) + '</div></div>';
 }
 
@@ -359,7 +343,7 @@ function renderReqRes(key) {
   if (m.at) h += '<span>' + fmtClock(m.at) + '</span>';
   h += '</div>';
   h += '<div class="rr-block rr-req">';
-  h += '<div class="rr-head"><span class="rr-tag req">Request</span><span class="rr-dir">browser \u2192 server</span><button class="copy-btn" onclick="copyFromStore(\'' + key + '\',\'req\')">Copy</button></div>';
+  h += '<div class="rr-head"><span class="rr-tag req">Request</span><span class="rr-dir">browser \u2192 server</span><button class="copy-btn" data-action="copyFromStore" data-key="' + key + '" data-part="req">Copy</button></div>';
   h += '<div class="result-box">' + esc(JSON.stringify(d.lastReq, null, 2)) + '</div></div>';
   el.innerHTML = h + renderResponseBlock(key, d);
 }
@@ -387,7 +371,7 @@ function startRun(key, body, btn, label) {
   state.running[key] = run;
   if (btn) {
     btn.disabled = true; btn.textContent = 'Running...';
-    if (controller) btn.insertAdjacentHTML('afterend', '<button class="btn btn-ghost btn-sm" id="cancel-' + key + '" onclick="cancelRun(\'' + key + '\')">Cancel</button>');
+    if (controller) btn.insertAdjacentHTML('afterend', '<button class="btn btn-ghost btn-sm" id="cancel-' + key + '" data-action="cancelRun" data-key="' + key + '">Cancel</button>');
   }
   return run;
 }
