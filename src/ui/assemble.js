@@ -28,10 +28,18 @@ export function assembleJs() {
 /** Base64 SHA-256 hashes of every inline <script> block in the assembled HTML. */
 export function scriptHashes(html = assembleHtml()) {
   const hashes = [];
-  const re = /<script>([\s\S]*?)<\/script>/g;
-  let m;
-  while ((m = re.exec(html)) !== null) {
-    hashes.push(createHash('sha256').update(m[1], 'utf8').digest('base64'));
+  const lower = html.toLowerCase();
+  const open = '<script>';
+  const close = '</script>';
+  let pos = 0;
+  while (pos < lower.length) {
+    const start = lower.indexOf(open, pos);
+    if (start === -1) break;
+    const bodyStart = start + open.length;
+    const end = lower.indexOf(close, bodyStart);
+    if (end === -1) break;
+    hashes.push(createHash('sha256').update(html.slice(bodyStart, end), 'utf8').digest('base64'));
+    pos = end + close.length;
   }
   return hashes;
 }
