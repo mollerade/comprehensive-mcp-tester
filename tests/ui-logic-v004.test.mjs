@@ -5,7 +5,12 @@
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { assembleJs, assembleHtml } from '../src/ui/assemble.js';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { jsOrder, assembleHtml } from '../src/ui/assemble.js';
+
+const UI_JS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui', 'js');
 import { CONTENT_SECURITY_POLICY } from '../src/core/security-headers.js';
 
 function loadClient() {
@@ -29,7 +34,10 @@ function loadClient() {
   };
   ctx.globalThis = ctx;
   vm.createContext(ctx);
-  vm.runInContext(assembleJs(), ctx, { filename: 'client.js' });
+  for (const f of jsOrder()) {
+    const filename = join(UI_JS_DIR, f);
+    new vm.Script(readFileSync(filename, 'utf8'), { filename }).runInContext(ctx);
+  }
   return ctx;
 }
 

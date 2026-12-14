@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { isMain } from './is-main.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-export const DEFAULT_FLOOR = 35;
+export const DEFAULT_FLOOR = 52;
 
 export function parseLcov(text) {
   const files = new Map();
@@ -55,6 +55,11 @@ function collectLcov() {
     '--experimental-test-coverage',
     '--test-reporter=lcov',
     'tests/ui-logic.test.mjs',
+    'tests/ui-logic-v003.test.mjs',
+    'tests/ui-logic-v004.test.mjs',
+    'tests/ui-logic-v006.test.mjs',
+    'tests/ui-logic-v007.test.mjs',
+    'tests/ui-logic-v008.test.mjs',
   ], { cwd: ROOT, encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 });
   if (r.status !== 0) {
     process.stderr.write(r.stderr || r.stdout || 'coverage run failed\n');
