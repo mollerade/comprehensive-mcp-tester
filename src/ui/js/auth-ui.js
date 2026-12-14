@@ -111,7 +111,7 @@ function renderClientCredentialFields() {
     authField('Scopes <span class="auth-opt">optional</span>', 'authScope', auth.scope, 'text', '') +
     authField('Token endpoint <span class="auth-opt">optional</span>', 'authTokenEndpoint', auth.tokenEndpoint, 'url', 'https://auth.example.com/token') +
     authSelect('Send the credentials as', 'authCcStyle', auth.ccStyle,
-               [['standard', 'client_id and client_secret (OAuth)'], ['custom', 'Custom field names']], 'onAuthModeChange()') +
+               [['standard', 'client_id and client_secret (OAuth)'], ['custom', 'Custom field names']], 'onAuthModeChange') +
     renderCustomCredentialFields() +
     issuerMismatchSwitch() +
     '<div class="auth-actions">' + authButton('authGetToken', 'getClientCredentialsToken', 'Get token', true) + '</div>';

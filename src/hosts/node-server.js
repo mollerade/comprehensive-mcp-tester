@@ -32,7 +32,7 @@ import { parseConfig, describeConfig, CONFIG_VARS } from '../core/config.js';
 import { clientMetadataDocument } from '../core/oauth-client.js';
 import { contentSecurityPolicy, baseHeaders } from '../core/security-headers.js';
 import { matchRoute } from '../core/routes.js';
-import { assembleHtml, scriptHash } from '../ui/assemble.js';
+import { assembleHtml, scriptHashes } from '../ui/assemble.js';
 
 const APP_VERSION = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'package.json'), 'utf8')).version;
 const DEV_MODE = process.env.npm_lifecycle_event === 'dev' || process.env.NODE_ENV === 'development';
@@ -45,7 +45,7 @@ function pagePayload() {
     const html = assembleHtml();
     cachedHtml = Buffer.from(html, 'utf8');
     cachedGzip = gzipSync(cachedHtml);
-    cachedCsp = contentSecurityPolicy(scriptHash());
+    cachedCsp = contentSecurityPolicy(scriptHashes(html));
   }
   return { raw: cachedHtml, gzip: cachedGzip, csp: cachedCsp };
 }

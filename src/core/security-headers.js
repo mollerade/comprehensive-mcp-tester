@@ -11,7 +11,10 @@
  *   font-src 'none'          no external font origins (ADR 0008)
  */
 export function contentSecurityPolicy(scriptHash) {
-  const scriptSrc = scriptHash ? `script-src 'self' 'sha256-${scriptHash}'` : "script-src 'self' 'unsafe-inline'";
+  const hashes = Array.isArray(scriptHash) ? scriptHash : (scriptHash ? [scriptHash] : []);
+  const scriptSrc = hashes.length
+    ? "script-src 'self' " + hashes.map((h) => "'sha256-" + h + "'").join(' ')
+    : "script-src 'self' 'unsafe-inline'";
   return [
     "default-src 'none'",
     scriptSrc,

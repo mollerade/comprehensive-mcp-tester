@@ -25,7 +25,18 @@ export function assembleJs() {
   return jsOrder().map((f) => readFileSync(join(UI_DIR, 'js', f), 'utf8')).join('');
 }
 
-/** Base64 SHA-256 hash of the exact inline <script> text for CSP script-src. */
+/** Base64 SHA-256 hashes of every inline <script> block in the assembled HTML. */
+export function scriptHashes(html = assembleHtml()) {
+  const hashes = [];
+  const re = /<script>([\s\S]*?)<\/script>/g;
+  let m;
+  while ((m = re.exec(html)) !== null) {
+    hashes.push(createHash('sha256').update(m[1], 'utf8').digest('base64'));
+  }
+  return hashes;
+}
+
+/** Base64 SHA-256 hash of the main inline <script> text for CSP script-src. */
 export function scriptHash(js = assembleJs()) {
   return createHash('sha256').update('\n' + js, 'utf8').digest('base64');
 }
