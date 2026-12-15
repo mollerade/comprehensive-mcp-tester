@@ -6,6 +6,14 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 ## [Unreleased]
 
+## [0.0.9] - 2026-12-15
+
+### Added
+
+- Log-driven hints engine (`src/ui/js/hints.js`) covering 401 without challenge, Accept/406, allowlist policy block, timeout, expired legacy session (with Reconnect action), DNS/TLS failure, and HTML/SSO interstitial responses, dismissible per server in memory ([#14](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/14)).
+- Connection flow model and inline SVG diagram (`src/ui/js/flow.js`, **Flow** tab) built deterministically from the Log with zero external resources and clickable steps that jump to the matching Log entry ([#15](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/15)).
+- Mermaid sequence diagram export (`flowToMermaid()`, **Copy Mermaid**, and **Download .md**) with failure annotations, label escaping, secret redaction, tester version, and server host ([#16](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/16)).
+
 ## [0.0.8] - 2026-12-14
 
 ### Added
@@ -166,7 +174,8 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 - First release: one codebase served as a Cloudflare Worker and a local Node server, with the MCP proxy core, the single-file UI, diagnostics and the health monitor.
 
-[Unreleased]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.8...HEAD
+[Unreleased]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.9...HEAD
+[0.0.9]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.8...v0.0.9
 [0.0.8]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.7...v0.0.8
 [0.0.7]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.6...v0.0.7
 [0.0.6]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.5...v0.0.6

@@ -88,6 +88,13 @@ function renderLogStatus(e) {
   return '';
 }
 
+function renderLogHints(e) {
+  var fail = e.dir === 'err' || (e.httpStatus && e.httpStatus >= 400) || (e.diag && e.diag.ok === false);
+  if (!fail) return '';
+  var hints = hintsFor(e, hintContext());
+  return hints.length ? renderHintItems(hints) : '';
+}
+
 function renderLogEntry(e) {
   var label = e.dir === 'req' ? 'REQ' : e.dir === 'err' ? 'ERR' : e.dir === 'sse' ? 'SSE' : 'RES';
   var ts = fmtClock(e.time.getTime());
@@ -99,7 +106,7 @@ function renderLogEntry(e) {
     html += '<span class="log-timing' + (e.diag.totalMs > diag.slowMs ? ' slow' : '') + '">' + fmtMs(e.diag.totalMs) + '</span>';
   }
   html += '<span class="log-time">' + ts + '</span></div>';
-  html += '<div class="log-body" hidden>' + (e.diag ? renderLogTiming(e) : '') + '</div></div>';
+  html += '<div class="log-body" hidden>' + (e.diag ? renderLogTiming(e) : '') + '</div>' + renderLogHints(e) + '</div>';
   return html;
 }
 
