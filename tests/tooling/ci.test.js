@@ -119,3 +119,19 @@ test('no script outside tests/ looks like a test file to a bare `node --test`', 
   walk('');
   assert.deepEqual(offenders, [], 'a bare `node --test` would run these as tests');
 });
+
+test('AC-QA-COVERAGE-01: Client in the report', () => {
+  const r = node(['scripts/check-coverage.mjs']);
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.match(r.stdout, /client coverage ok:/);
+});
+
+test('AC-QA-COVERAGE-02: Floor enforced', () => {
+  const lcovFile = join(tmp(), 'low.lcov');
+  const order = JSON.parse(readFileSync(join(ROOT, 'src/ui/js/ORDER.json'), 'utf8'));
+  const lines = order.map((f) => `SF:src/ui/js/${f}\nLF:100\nLH:5\nend_of_record`).join('\n');
+  writeFileSync(lcovFile, lines + '\n');
+  const r = node(['scripts/check-coverage.mjs', '--floor=50', `--lcov=${lcovFile}`]);
+  assert.notEqual(r.status, 0, 'coverage below the floor must fail');
+  assert.match(r.stderr, /below floor 50%/);
+});

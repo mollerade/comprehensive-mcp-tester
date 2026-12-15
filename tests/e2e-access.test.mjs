@@ -98,7 +98,8 @@ test('AC-AUTH-RENEW-04: a client credentials token is renewed with the client cr
   await h.page.fill('#authClientId', 'cc-client');
   await h.page.fill('#authClientSecret', 'cc-secret');
   await h.page.click('#authGetToken');
-  await h.page.waitForFunction(() => window.state.connected, null, { timeout: 10000 });
+  await h.page.waitForFunction(() => window.state.connected && window.state.tools.length === 3, null, { timeout: 10000 });
+  await h.page.waitForTimeout(100);
   h.mock.oauth.expireAccessTokens();
   const tokens = h.mock.oauth.tokenRequests.length;
   const r = await h.page.evaluate(() => window.rpc('tools/list'));

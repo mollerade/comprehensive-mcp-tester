@@ -59,12 +59,24 @@ export function versionRuleBroken(candidate, base) {
   return candidate === expected ? null : `version must be ${expected} (got ${candidate})`;
 }
 
-/** The newest v* release tag's version, or 0.0.0 before the first release */
+/** The newest released version heading in CHANGELOG.md, or 0.0.0 if none */
+function latestChangelogVersion(root) {
+  try {
+    const text = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
+    for (const line of text.split('\n')) {
+      const m = /^## \[(\d+\.\d+\.\d+)\](?:\s|$)/.exec(line);
+      if (m && !parseVersion(m[1]).error) return m[1];
+    }
+  } catch { /* no changelog */ }
+  return '0.0.0';
+}
+
+/** The newest v* release tag's version, falling back to CHANGELOG.md in a tagless git repo, or 0.0.0 outside git */
 function latestTagVersion(root) {
   try {
     const tags = execFileSync('git', ['tag', '--list', 'v*', '--sort=-v:refname'], { cwd: root, encoding: 'utf8' }).split('\n');
-    const tag = tags.find((t) => !parseVersion(t.slice(1)).error);
-    return tag ? tag.slice(1) : '0.0.0';
+    const tag = tags.find((t) => t && !parseVersion(t.slice(1)).error);
+    return tag ? tag.slice(1) : latestChangelogVersion(root);
   } catch {
     return '0.0.0';
   }

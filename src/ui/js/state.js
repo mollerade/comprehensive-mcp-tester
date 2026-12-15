@@ -55,5 +55,46 @@ var MODERN_VERSIONS = ['2026-07-28'];
 var LEGACY_VERSION = '2025-11-25';
 var MODERN_ERROR_CODES = [-32020, -32021, -32022];   // HeaderMismatch, MissingRequiredClientCapability, UnsupportedProtocolVersion
 var MCP_META = 'io.modelcontextprotocol/';
-var CLIENT_INFO = { name: 'MCP Tester', version: '0.0.7' };
+var CLIENT_INFO = { name: 'MCP Tester', version: '0.0.8' };
+var THEMES = ['system', 'light', 'dark'];
+var editingServerIdx = -1;
+
+/* ── Connection state store (#108): the only place connection fields are written ── */
+var connectionListeners = [];
+function notifyConnection() {
+  for (var i = 0; i < connectionListeners.length; i++) connectionListeners[i](state);
+}
+function onConnectionChange(fn) { connectionListeners.push(fn); }
+function serverUrlSet(url) { state.serverUrl = url; }
+function eraSet(era, version) { state.era = era; state.protocolVersion = version !== undefined ? version : state.protocolVersion; }
+function sessionSet(sid) { state.sessionId = sid; }
+function connectStart(url) {
+  state.serverUrl = url;
+  state.transport = 'streamable';
+  state.connecting = true;
+  state.era = null; state.protocolVersion = null; state.sessionId = null;
+  state.generation++;
+  notifyConnection();
+  return state.generation;
+}
+function connectFail() {
+  state.connecting = false;
+  state.era = null; state.protocolVersion = null;
+  notifyConnection();
+}
+function connected(info) {
+  state.serverInfo = info;
+  state.connected = true;
+  state.connecting = false;
+  notifyConnection();
+}
+function disconnectState() {
+  state.generation++;
+  state.connected = false; state.connecting = false;
+  state.sessionId = null; state.reinitializing = false;
+  state.era = null; state.protocolVersion = null;
+  state.tools = []; state.resources = []; state.prompts = [];
+  state.serverInfo = null; state.drafts = {};
+  notifyConnection();
+}
 

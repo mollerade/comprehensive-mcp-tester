@@ -12,11 +12,11 @@ function renderCompliance() {
 
 function renderComplianceHead(c) {
   var h = '<div class="cmp-head"><div class="cmp-title"><b>Spec compliance</b><span class="cmp-target">' + esc(currentServerUrl() || 'no server yet') + '</span></div><div class="cmp-actions">';
-  if (c.running) h += '<button class="btn btn-ghost btn-sm" id="complianceCancel" onclick="cancelCompliance()">Cancel</button>';
-  else h += '<button class="btn btn-primary btn-sm" id="complianceRun" onclick="startComplianceCheck()">' + (c.result ? 'Run again' : 'Run check') + '</button>';
+  if (c.running) h += '<button class="btn btn-ghost btn-sm" id="complianceCancel" data-action="cancelCompliance">Cancel</button>';
+  else h += '<button class="btn btn-primary btn-sm" id="complianceRun" data-action="startComplianceCheck">' + (c.result ? 'Run again' : 'Run check') + '</button>';
   if (c.result && !c.running) {
-    h += '<button class="btn btn-ghost btn-sm" id="complianceCopy" onclick="copyComplianceMarkdown()">Copy Markdown</button>' +
-         '<button class="btn btn-ghost btn-sm" id="complianceJson" onclick="downloadComplianceJson()">Download JSON</button>';
+    h += '<button class="btn btn-ghost btn-sm" id="complianceCopy" data-action="copyComplianceMarkdown">Copy Markdown</button>' +
+         '<button class="btn btn-ghost btn-sm" id="complianceJson" data-action="downloadComplianceJson">Download JSON</button>';
   }
   return h + '</div></div>';
 }
@@ -60,7 +60,7 @@ function renderComplianceReport(r, showQuiet) {
   if (showQuiet) for (var k = 0; k < quiet.length; k++) h += renderComplianceRow(quiet[k]);
   h += '</ol>';
   if (quiet.length) {
-    h += '<button class="btn btn-ghost btn-sm" onclick="toggleComplianceQuiet()">' + (showQuiet ? 'Hide' : 'Show') +
+    h += '<button class="btn btn-ghost btn-sm" data-action="toggleComplianceQuiet">' + (showQuiet ? 'Hide' : 'Show') +
          ' skipped and not applicable (' + quiet.length + ')</button>';
   }
   return h;

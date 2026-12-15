@@ -1,5 +1,4 @@
 /* ── Theme ── */
-var THEMES = ['system', 'light', 'dark'];
 function currentTheme() {
   try { var t = localStorage.getItem('mcp_theme'); return (t === 'light' || t === 'dark') ? t : 'system'; }
   catch(e) { return 'system'; }

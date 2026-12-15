@@ -65,17 +65,17 @@ function authCheck(label, id, checked) {
   return '<label class="auth-check"><input id="' + id + '" type="checkbox"' + (checked ? ' checked' : '') + '> ' + label + '</label>';
 }
 
-function authSelect(label, id, value, options, onchange) {
-  var h = '<label>' + label + '<select id="' + id + '"' + (onchange ? ' onchange="' + onchange + '"' : '') + '>';
+function authSelect(label, id, value, options, onChangeAction) {
+  var h = '<label>' + label + '<select id="' + id + '"' + (onChangeAction ? ' data-change="' + onChangeAction + '"' : '') + '>';
   for (var i = 0; i < options.length; i++) {
     h += '<option value="' + options[i][0] + '"' + (value === options[i][0] ? ' selected' : '') + '>' + options[i][1] + '</option>';
   }
   return h + '</select></label>';
 }
 
-function authButton(id, onclick, label, primary) {
+function authButton(id, action, label, primary) {
   return '<button class="btn ' + (primary ? 'btn-primary' : 'btn-ghost') + ' btn-sm"' + (id ? ' id="' + id + '"' : '') +
-         ' onclick="' + onclick + '"' + (auth.busy ? ' disabled' : '') + '>' + (auth.busy && primary ? 'Working…' : label) + '</button>';
+         ' data-action="' + action + '"' + (auth.busy ? ' disabled' : '') + '>' + (auth.busy && primary ? 'Working…' : label) + '</button>';
 }
 
 /* Off by default: a compliant client must stop at an issuer mismatch. On, discovery carries on with a warning. */
@@ -91,7 +91,7 @@ function renderOAuthFields(ch) {
     authField('Client secret <span class="auth-opt">optional</span>', 'authClientSecret', auth.clientSecret, 'password', '') +
     authField('Scopes <span class="auth-opt">optional: overrides the server’s hint</span>', 'authScope', auth.scope, 'text', (ch && ch.params.scope) || '') +
     issuerMismatchSwitch() +
-    '<div class="auth-actions">' + authButton(null, 'discoverOnly()', 'Discover only') + authButton('authSignIn', 'startSignIn()', 'Sign in', true) + '</div>';
+    '<div class="auth-actions">' + authButton(null, 'discoverOnly', 'Discover only') + authButton('authSignIn', 'startSignIn', 'Sign in', true) + '</div>';
 }
 
 /* Some token endpoints want the credentials under their own names, e.g. profileID and secret */
@@ -111,10 +111,10 @@ function renderClientCredentialFields() {
     authField('Scopes <span class="auth-opt">optional</span>', 'authScope', auth.scope, 'text', '') +
     authField('Token endpoint <span class="auth-opt">optional</span>', 'authTokenEndpoint', auth.tokenEndpoint, 'url', 'https://auth.example.com/token') +
     authSelect('Send the credentials as', 'authCcStyle', auth.ccStyle,
-               [['standard', 'client_id and client_secret (OAuth)'], ['custom', 'Custom field names']], 'onAuthModeChange()') +
+               [['standard', 'client_id and client_secret (OAuth)'], ['custom', 'Custom field names']], 'onAuthModeChange') +
     renderCustomCredentialFields() +
     issuerMismatchSwitch() +
-    '<div class="auth-actions">' + authButton('authGetToken', 'getClientCredentialsToken()', 'Get token', true) + '</div>';
+    '<div class="auth-actions">' + authButton('authGetToken', 'getClientCredentialsToken', 'Get token', true) + '</div>';
 }
 
 function renderModeFields(ch) {
@@ -151,15 +151,15 @@ function renderAuthHeader(url) {
     h += '<div class="auth-challenge"><span class="log-body-label">Last challenge</span>HTTP ' + ch.status + ' ' +
          esc(ch.header || '(no WWW-Authenticate header)') + '</div>';
   }
-  return h + authSelect('Mode', 'authMode', auth.mode, AUTH_MODES, 'onAuthModeChange()');
+  return h + authSelect('Mode', 'authMode', auth.mode, AUTH_MODES, 'onAuthModeChange');
 }
 
 function renderAuthActions() {
   var manual = auth.mode === 'none' || auth.mode === 'bearer' || auth.mode === 'apikey';
   return '<div class="modal-actions">' +
-    '<button class="btn btn-ghost" onclick="forgetCredentials()" style="margin-right:auto">Forget</button>' +
-    '<button class="btn btn-ghost" onclick="hideAuthModal()">Close</button>' +
-    (manual ? '<button class="btn btn-primary" id="authApply" onclick="applyAuth()">Apply</button>' : '') + '</div>';
+    '<button class="btn btn-ghost" data-action="forgetCredentials" style="margin-right:auto">Forget</button>' +
+    '<button class="btn btn-ghost" data-action="hideAuthModal">Close</button>' +
+    (manual ? '<button class="btn btn-primary" id="authApply" data-action="applyAuth">Apply</button>' : '') + '</div>';
 }
 
 function renderAuthModal() {

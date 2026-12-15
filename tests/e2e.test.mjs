@@ -471,3 +471,7 @@ test('AC-SEC-CSP-02: the app still functions under the policy', { skip }, async 
   // diagnostics, theme) has run under the policy by now, and none may have been blocked.
   assert.deepEqual(cspViolations, []);
 });
+
+test('AC-REFAC-EVENTS-03: No CSP violations', { skip }, async () => {
+  assert.deepEqual(cspViolations, []);
+});

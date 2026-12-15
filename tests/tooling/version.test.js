@@ -112,6 +112,18 @@ test('without --base, the version may be the last release tag or exactly the nex
   assert.match(r.err, /version must be 0\.0\.1 \(got 0\.0\.2\)/);
 });
 
+test('a git repository with no v* tags falls back to CHANGELOG.md', () => {
+  const dir = tree('0.0.1');
+  spawnSync('git', ['init', '-q'], { cwd: dir });
+  assert.equal(run(dir, 'check').code, 0);
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'mcp-tester', version: '0.0.2', private: true }, null, 2) + '\n');
+  assert.equal(run(dir, 'check').code, 0);
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'mcp-tester', version: '0.0.3', private: true }, null, 2) + '\n');
+  const r = run(dir, 'check');
+  assert.equal(r.code, 1);
+  assert.match(r.err, /version must be 0\.0\.2 \(got 0\.0\.3\)/);
+});
+
 test('the repository itself passes the check', () => {
   const r = spawnSync(process.execPath, [SCRIPT, 'check'], { cwd: ROOT, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);

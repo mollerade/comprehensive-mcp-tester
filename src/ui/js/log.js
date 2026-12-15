@@ -91,7 +91,7 @@ function renderLogStatus(e) {
 function renderLogEntry(e) {
   var label = e.dir === 'req' ? 'REQ' : e.dir === 'err' ? 'ERR' : e.dir === 'sse' ? 'SSE' : 'RES';
   var ts = fmtClock(e.time.getTime());
-  var html = '<div class="log-entry" data-seq="' + e.seq + '"><div class="log-entry-header" onclick="toggleLogEntry(' + e.seq + ',this)">';
+  var html = '<div class="log-entry" data-seq="' + e.seq + '"><div class="log-entry-header" data-action="toggleLogEntry" data-idx="' + e.seq + '">';
   html += '<span class="log-pill ' + e.dir + '">' + label + '</span>' + renderLogStatus(e);
   html += '<span class="log-method">' + esc(e.method) + '</span>';
   if (e.sseEvents) html += '<span style="font-size:10px;color:var(--info)">' + e.sseEvents + ' events</span>';

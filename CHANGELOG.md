@@ -6,6 +6,22 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 ## [Unreleased]
 
+## [0.0.8] - 2026-12-14
+
+### Added
+
+- Refactored complexity hotspots: `chartGeometry()` / `svgAxes()` / `svgPath()` (`src/ui/js/diagnostics-chart.js`), `percentiles()` / `streaks()` / `counts()` (`diagnostics.js`), `hintValue()` / `SUGGEST_BY_TYPE` with `$ref`, `anyOf`, `oneOf`, `allOf`, and `exclusiveMinimum` (`schema.js`), split `auth.js` into `auth-core.js`, `auth-flows.js`, and `auth-view.js`, extracted `views.js` tool detail/hydration helpers, and introduced a shared host route table `src/core/routes.js` ([#106](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/106)).
+- Replaced inline `on*=` event handlers with `data-action`/`data-input`/`data-change`/`data-keydown`/`data-hover` attributes and a single delegated listener (`src/ui/js/events.js`), added assembled-client `no-undef` linting (`tools/lint/run.mjs`), and switched CSP `script-src` to a build-time `'sha256-...'` hash without `'unsafe-inline'` ([#107](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/107)).
+- Centralized connection state writes behind named transitions (`connectStart`, `connectFail`, `connected`, `sessionSet`, `eraSet`, `serverUrlSet`, `disconnectState`) in `src/ui/js/state.js` ([#108](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/108)).
+- Added per-file client coverage via `vm.Script` with real filenames across all UI logic suites, `scripts/check-coverage.mjs` (`npm run coverage`), and an enforced line coverage floor (`100%` — `3353/3353` lines across all 22 client files) ([#109](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/109)).
+
+### Changed
+
+- Fixed `scripts/version.mjs` to fall back to the newest released `## [X.Y.Z]` heading in `CHANGELOG.md` in git repositories without `v*` tags.
+- Synced with upstream `mollerade/comprehensive-mcp-tester` (`9447a11`), bringing in the `actions/setup-node` `v7.1.0` bump.
+- Aligned all remaining pinned GitHub Actions: `actions/setup-node` `v7.0.0` → `v7.1.0` (`ci.yml`, `release.yml`), `actions/upload-artifact` `v7.0.1` → `v7.0.2` (`ci.yml`, `release.yml`), and `github/codeql-action/{init,analyze,upload-sarif}` `v4.38.2` → `v4.38.3` (`codeql.yml`, `scorecard.yml`).
+- Bumped `mkdocs-material` from `9.7.7` to `9.8.2` in `docs/manual/requirements.in` and `docs/manual/requirements.txt` (with updated SHA-256 hashes).
+
 ## [0.0.7] - 2026-12-12
 
 ### Added
@@ -150,7 +166,8 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 - First release: one codebase served as a Cloudflare Worker and a local Node server, with the MCP proxy core, the single-file UI, diagnostics and the health monitor.
 
-[Unreleased]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.7...HEAD
+[Unreleased]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.8...HEAD
+[0.0.8]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.7...v0.0.8
 [0.0.7]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.6...v0.0.7
 [0.0.6]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.5...v0.0.6
 [0.0.5]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.4...v0.0.5
