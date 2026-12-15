@@ -48,7 +48,7 @@ const waitDraftRes = () => page.waitForFunction(() => { const d = window.state.d
 // `after` skips calls recorded earlier, so a path reused across tests can't match a stale one.
 /** The newest recorded call to `method` (on `path`, if given) at index `after` or later */
 function findCall(method, path, after) {
-  const matches = (c) => c.body.method === method && (path === undefined || c.path === path);
+  const matches = (c) => c.body?.method === method && (path === undefined || c.path === path);
   return mock.calls.slice(after).reverse().find(matches);
 }
 
