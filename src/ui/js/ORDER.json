@@ -17,6 +17,8 @@
   "compliance-view.js",
   "views.js",
   "log.js",
+  "hints.js",
+  "flow.js",
   "servers.js",
   "escape.js",
   "events.js",

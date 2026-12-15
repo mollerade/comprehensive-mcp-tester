@@ -54,7 +54,12 @@ var CLICK_ACTIONS = {
   readResource: function(el, ev, key, n) { readResource(n); },
   getPrompt: function(el, ev, key, n) { getPrompt(n); },
   copyFromStore: function(el, ev, key) { copyFromStore(key, el.getAttribute('data-part')); },
-  cancelRun: function(el, ev, key) { cancelRun(key); }
+  cancelRun: function(el, ev, key) { cancelRun(key); },
+  dismissHint: function(el) { dismissHint(el.getAttribute('data-hint-id')); },
+  reconnectFromHint: function() { disconnect(); handleConnect(); },
+  jumpToLog: function(el, ev, key, n) { jumpToLog(n); },
+  copyMermaid: function() { copyMermaid(); },
+  downloadFlowMd: function() { downloadFlowMd(); }
 };
 
 var INPUT_ACTIONS = {
