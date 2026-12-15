@@ -132,5 +132,5 @@ test('AC-DIAG-MERMAID-05: GitHub-ready download', { skip }, async () => {
   });
   assert.match(md, /```mermaid/);
   assert.match(md, /0\.0\.9/);
-  assert.match(md, /mcp\.example\.com/);
+  assert.ok(md.includes('- Host: mcp.example.com\n'));
 });
