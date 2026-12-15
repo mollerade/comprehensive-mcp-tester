@@ -3,9 +3,12 @@
  */
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createServer } from '../src/hosts/node-server.js';
 import { startMock } from './fixtures/mock-mcp-server.mjs';
 import { launchBrowser } from './fixtures/browser.mjs';
+
+const PKG_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 const { browser, skip } = await launchBrowser();
 let mock, server, context, page;
@@ -131,6 +134,6 @@ test('AC-DIAG-MERMAID-05: GitHub-ready download', { skip }, async () => {
     return window.flowMarkdownReport();
   });
   assert.match(md, /```mermaid/);
-  assert.match(md, /0\.0\.9/);
+  assert.ok(md.includes(`- Version: ${PKG_VERSION}\n`));
   assert.ok(md.includes('- Host: mcp.example.com\n'));
 });

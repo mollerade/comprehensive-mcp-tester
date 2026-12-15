@@ -123,7 +123,7 @@ function renderLogDetails(e) {
   var bodyStr = typeof e.body === 'string' ? e.body : JSON.stringify(e.body, null, 2);
   html += '<div class="log-body-section"><div class="log-body-label">Body</div>';
   html += '<div class="log-body-content">' + esc(bodyStr) + '</div></div>';
-  return html;
+  return html + renderReplayActions(e);
 }
 
 function renderLog() {

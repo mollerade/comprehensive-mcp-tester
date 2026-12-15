@@ -6,6 +6,17 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 ## [Unreleased]
 
+## [0.0.10] - 2026-12-16
+
+### Added
+
+- Request replay, edit, and diff helpers (`src/ui/js/replay.js`): `replayLogEntry()`, `replayBodyFrom()`, `replayDiff()`, and Log entry actions blocking replay of OAuth token/authorization requests ([#17](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/17)).
+- Copy any logged request as POSIX cURL or PowerShell `Invoke-RestMethod` (`src/ui/js/curl.js`), redacted by default with `$MCP_TOKEN`/`$MCP_API_KEY` (`$env:MCP_TOKEN`/`$env:MCP_API_KEY`), safe shell quoting, protocol headers, and one-shot secret opt-in ([#18](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/18)).
+
+### Fixed
+
+- Guarded `findCall()` in `tests/e2e.test.mjs` against `body: null` recorded mock calls.
+
 ## [0.0.9] - 2026-12-15
 
 ### Added
@@ -174,7 +185,8 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 - First release: one codebase served as a Cloudflare Worker and a local Node server, with the MCP proxy core, the single-file UI, diagnostics and the health monitor.
 
-[Unreleased]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.9...HEAD
+[Unreleased]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.10...HEAD
+[0.0.10]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.9...v0.0.10
 [0.0.9]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.8...v0.0.9
 [0.0.8]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.7...v0.0.8
 [0.0.7]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.6...v0.0.7
