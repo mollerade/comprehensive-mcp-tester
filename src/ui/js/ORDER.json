@@ -19,6 +19,8 @@
   "log.js",
   "hints.js",
   "flow.js",
+  "replay.js",
+  "curl.js",
   "servers.js",
   "escape.js",
   "events.js",

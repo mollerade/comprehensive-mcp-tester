@@ -59,7 +59,10 @@ var CLICK_ACTIONS = {
   reconnectFromHint: function() { disconnect(); handleConnect(); },
   jumpToLog: function(el, ev, key, n) { jumpToLog(n); },
   copyMermaid: function() { copyMermaid(); },
-  downloadFlowMd: function() { downloadFlowMd(); }
+  downloadFlowMd: function() { downloadFlowMd(); },
+  replayLogEntry: function(el, ev, key, n) { replayLogEntry(n); },
+  copyLogCurl: function(el, ev, key, n) { copyLogCurl(n); },
+  copyLogPowerShell: function(el, ev, key, n) { copyLogPowerShell(n); }
 };
 
 var INPUT_ACTIONS = {
