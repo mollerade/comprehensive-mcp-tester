@@ -55,6 +55,12 @@ test('AC-SPEC-REPORT-01: POST /compliance grades a server and returns the report
   assert.equal(closed.status, 403, 'the Worker refuses targets outside MCP_TESTER_ALLOWED_TARGETS');
 });
 
+test('AC-SPEC-JUNIT-02: POST /compliance also returns the report as JUnit XML', async () => {
+  const body = await (await check({ url: mock.base + '/scenario/id-mismatch/mcp' })).json();
+  assert.equal((body.junit.match(/<testcase /g) || []).length, body.report.results.length);
+  assert.match(body.junit, /<testcase [^>]*MCP-RPC-002[\s\S]*?<failure/);
+});
+
 test('AC-SPEC-REPORT-02: /compliance is guarded like /proxy', async () => {
   assert.equal((await check({ url: mock.url }, { Origin: 'https://evil.example' })).status, 403, 'foreign Origin');
   const refused = await check({ url: mock.url.replace('127.0.0.1', 'localhost') });

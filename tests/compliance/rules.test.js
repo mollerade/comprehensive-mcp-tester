@@ -166,6 +166,14 @@ test('AC-SPEC-RPC-06: npm run compliance prints the report and fails on a failin
   assert.equal((await cli('http://127.0.0.1:1/mcp')).status, 1, 'no answer is a failure');
 });
 
+test('AC-SPEC-JUNIT-03: npm run compliance -- --junit prints JUnit XML for CI', async () => {
+  const bad = await cli(mock.base + scenario('id-mismatch'), '--junit');
+  assert.equal(bad.status, 1, 'the exit code still reports the verdict');
+  assert.match(bad.stdout, /^<\?xml version="1\.0"/);
+  assert.match(bad.stdout, /<testcase [^>]*MCP-RPC-002[\s\S]*?<failure/);
+  assert.equal((await cli(mock.base + '/mcp', '--json', '--junit')).status, 2, 'one output format at a time');
+});
+
 test('AC-SPEC-TOOLS-01: each capability, tools, resources, prompts and paging rule is broken by its scenario', async () => {
   await assertViolations(FEATURE_VIOLATIONS);
 });

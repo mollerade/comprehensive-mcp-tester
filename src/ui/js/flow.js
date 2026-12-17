@@ -33,20 +33,54 @@ function flowEra(hasInit, hasDiscover) {
   return hasDiscover ? 'stateless' : 'unknown';
 }
 
+/* Era probes: when the server refuses them, the client falls back to initialize */
+var FLOW_PROBES = { 'server/discover': true, negotiate: true };
+
+/* Walks the steps in order. A refused probe stays pending until initialize shows the
+   fallback worked (then it is 'fallback', not a failure); any other failure marks the
+   rest of that connection attempt not reached. Each server/discover starts a new attempt. */
+function flowMarkStatuses(steps) {
+  var failed = false, probes = [];
+  for (var i = 0; i < steps.length; i++) {
+    var st = steps[i];
+    if (st.label === 'server/discover') { failed = false; probes = []; }
+    if (failed) { st.status = 'not_reached'; continue; }
+    if (FLOW_PROBES[st.label] && st.status === 'fail') { probes.push(st); continue; }
+    if (st.label === 'initialize' && probes.length) {
+      for (var p = 0; p < probes.length; p++) probes[p].status = 'fallback';
+      probes = [];
+    } else if (probes.length) {
+      st.status = 'not_reached'; failed = true; continue;
+    }
+    failed = st.status === 'fail';
+  }
+}
+
 function flowModel(logEntries) {
   var entries = Array.isArray(logEntries) ? logEntries.slice().reverse() : [];
-  var steps = [], hasInit = false, hasDiscover = false, failed = false;
+  var steps = [], hasInit = false, hasDiscover = false;
   for (var i = 0; i < entries.length; i++) {
     var e = entries[i];
     if (!e || e.dir === 'req') continue;
     var step = flowStepFromEntry(e);
     hasInit = hasInit || step.label === 'initialize';
     hasDiscover = hasDiscover || step.label === 'server/discover';
-    if (failed) step.status = 'not_reached';
-    else failed = step.status === 'fail';
     steps.push(step);
   }
+  flowMarkStatuses(steps);
   return { era: flowEra(hasInit, hasDiscover), participants: flowParticipantsFor(steps), steps: steps };
+}
+
+function flowStepColor(status) {
+  if (status === 'fail') return 'var(--st-fail)';
+  if (status === 'ok') return 'var(--st-ok)';
+  return 'var(--ink-muted)';
+}
+
+function flowStepSuffix(status) {
+  if (status === 'not_reached') return ' (not reached)';
+  if (status === 'fallback') return ' (refused, fell back)';
+  return '';
 }
 
 function redactFlowText(text, secrets) {
@@ -86,13 +120,20 @@ function flowToMermaid(model, opts) {
   for (var i = 0; i < model.steps.length; i++) {
     var st = model.steps[i];
     var clean = escapeMermaidLabel(redactFlowText(st.label, secrets));
-    var arrow = st.status === 'fail' ? '--x' : '->>';
-    lines.push('  ' + st.from + arrow + st.to + ': ' + clean);
-    if (st.status === 'fail') {
-      lines.push('  Note over ' + st.from + ',' + st.to + ': failed' + (st.httpStatus ? ' (HTTP ' + st.httpStatus + ')' : ''));
-    }
+    lines.push('  ' + st.from + (FLOW_ARROWS[st.status] || '->>') + st.to + ': ' + clean);
+    var note = flowMermaidNote(st);
+    if (note) lines.push('  Note over ' + st.from + ',' + st.to + ': ' + note);
   }
   return lines.join('\n');
+}
+
+var FLOW_ARROWS = { fail: '--x', fallback: '-->>' };
+
+function flowMermaidNote(st) {
+  var http = st.httpStatus ? ' (HTTP ' + st.httpStatus + ')' : '';
+  if (st.status === 'fail') return 'failed' + http;
+  if (st.status === 'fallback') return 'refused' + http + ', fell back to initialize';
+  return '';
 }
 
 function renderFlowSvg(model) {
@@ -109,11 +150,11 @@ function renderFlowSvg(model) {
   }
   for (var i = 0; i < model.steps.length; i++) {
     var st = model.steps[i], y = top + i * rowH;
-    var color = st.status === 'fail' ? 'var(--st-fail)' : (st.status === 'not_reached' ? 'var(--ink-muted)' : 'var(--st-ok)');
+    var color = flowStepColor(st.status);
     var x1 = xs[st.from] || 60, x2 = xs[st.to] || 300;
-    svg += '<g class="flow-step" data-action="jumpToLog" data-idx="' + st.seq + '" style="cursor:pointer">';
-    svg += '<line x1="' + x1 + '" y1="' + y + '" x2="' + x2 + '" y2="' + y + '" stroke="' + color + '" stroke-width="2"/>';
-    svg += '<text x="' + ((x1 + x2) / 2) + '" y="' + (y - 6) + '" text-anchor="middle" font-size="10" fill="' + color + '">' + esc(st.label) + (st.status === 'not_reached' ? ' (not reached)' : '') + '</text>';
+    svg += '<g class="flow-step" data-action="jumpToLog" data-idx="' + st.seq + '" data-status="' + st.status + '" style="cursor:pointer">';
+    svg += '<line x1="' + x1 + '" y1="' + y + '" x2="' + x2 + '" y2="' + y + '" stroke="' + color + '" stroke-width="2"' + (st.status === 'fallback' ? ' stroke-dasharray="6 4"' : '') + '/>';
+    svg += '<text x="' + ((x1 + x2) / 2) + '" y="' + (y - 6) + '" text-anchor="middle" font-size="10" fill="' + color + '">' + esc(st.label) + flowStepSuffix(st.status) + '</text>';
     svg += '</g>';
   }
   return svg + '</svg>';

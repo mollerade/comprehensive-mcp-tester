@@ -8,7 +8,9 @@ var state = {
   servers: [], activeServerId: null, serverInfo: null,
   drafts: {}, filters: { tools: '', resources: '', prompts: '' },
   dismissedHints: {},
-  running: {},          // draft key → { controller, body, btn, label } while a call is in flight
+  // Log replays, by the seq of the entry replayed: the last result and an open editor's text
+  replayResults: {}, replayEditing: {}, includeSecretsOnce: false,
+  running: {},         // draft key → { controller, body, btn, label } while a call is in flight
   // Compliance tab: the last report ({ summary, report, markdown, target, at }) and the run in flight
   compliance: { running: false, controller: null, target: null, startedAt: null, result: null, error: null, showQuiet: false }
 };
