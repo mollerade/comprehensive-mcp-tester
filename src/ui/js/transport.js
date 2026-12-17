@@ -238,13 +238,14 @@ function postToServer(body, signal) {
   return proxyFetch(state.serverUrl, { method: 'POST', headers: requestHeaders(body), body: JSON.stringify(body), signal: signal });
 }
 
-function sendBody(body, source, signal) {
+/* label: how the Log names the request (a replay says which entry it repeats) */
+function sendBody(body, source, signal, label) {
   var method = body.method || 'raw';
   var gen = state.generation;
   applyModernMeta(body);
-  var hdrs = requestHeaders(body);
+  var hdrs = logSafeHeaders(requestHeaders(body));
   var reqCtx = { method: method, url: state.serverUrl, headers: hdrs, body: body };
-  addLog('req', method, { body: body, reqHeaders: hdrs }, null, null, null);
+  addLog('req', label || method, { body: body, reqHeaders: hdrs }, null, null, null);
   return ensureFreshToken()
     .then(function() { return postToServer(body, signal); })
     .then(function(res) { return retryAfterRenewal(res, body, method, gen); })
@@ -252,20 +253,20 @@ function sendBody(body, source, signal) {
     .then(function(r) {
       var canReinit = state.era === 'legacy' && state.connected && r.status === 404 &&
         method !== 'initialize' && method !== 'notifications/initialized' && !state.reinitializing;
-      if (canReinit && !isStale(gen)) return reinitAndRetry(body, source, signal, gen);
+      if (canReinit && !isStale(gen)) return reinitAndRetry(body, source, signal, gen, label);
       return r;
     })
     .catch(function(e) { return handleSendFailure(e, method, source, gen); });
 }
 
-function reinitAndRetry(body, source, signal, gen) {
+function reinitAndRetry(body, source, signal, gen, label) {
   state.reinitializing = true;
   sessionSet(null);
   return legacyConnect(state.protocolVersion || LEGACY_VERSION).then(function(initRes) {
     state.reinitializing = false;
     if (initRes.error || isStale(gen)) return { isErr: true, data: { error: initRes.error || { message: 'stale' } } };
     return rpc('notifications/initialized', {}).then(function() {
-      return sendBody(body, source, signal);
+      return sendBody(body, source, signal, label);
     });
   }, function(e) {
     state.reinitializing = false;

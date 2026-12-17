@@ -232,6 +232,16 @@ test('AC-SPEC-REPORT-05: the report exports as Markdown and JSON', { skip: h.ski
   assert.equal(json.target, h.mock.base + '/scenario/id-mismatch/mcp');
 });
 
+test('AC-SPEC-JUNIT-01: the Compliance tab downloads the report as JUnit XML', { skip: h.skip }, async () => {
+  const [download] = await Promise.all([h.page.waitForEvent('download'), h.page.click('#complianceJunit')]);
+  assert.match(download.suggestedFilename(), /^mcp-compliance-.*\.xml$/);
+  const xml = await (await download.createReadStream()).toArray().then((c) => Buffer.concat(c).toString('utf8'));
+  const rules = await h.page.evaluate(() => window.state.compliance.result.report.results.length);
+  assert.match(xml, /^<\?xml version="1\.0"/);
+  assert.equal((xml.match(/<testcase /g) || []).length, rules, 'one test case per rule');
+  assert.match(xml, /<testcase [^>]*MCP-RPC-002[\s\S]*?<failure/);
+});
+
 test('AC-SPEC-REPORT-06: credentials bound to the server are used; a protected server without them grades authorization only', { skip: h.skip }, async () => {
   await runCheck(h.mock.base + '/secure');
   assert.match(await h.page.textContent('.cmp-caveat'), /Only authorization was graded.*Sign in from Auth/);

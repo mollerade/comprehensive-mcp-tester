@@ -76,9 +76,13 @@ test('AC-DIAG-FLOW-01: Legacy handshake drawn', { skip }, async () => {
   await page.click('#connectBtn');
   await page.waitForFunction(() => window.state.connected && window.state.tools.length > 0, null, { timeout: 10000 });
   await page.click('.tab-btn[data-tab="flow"]');
-  const text = await page.textContent('#tabContent');
-  assert.match(text, /initialize/);
-  assert.match(text, /tools\/list/);
+  const steps = await page.$$eval('.flow-step', (els) => els.map((g) => [g.textContent, g.getAttribute('data-status')]));
+  const status = Object.fromEntries(steps);
+  for (const m of ['initialize', 'notifications/initialized', 'tools/list', 'resources/list', 'prompts/list']) assert.equal(status[m], 'ok', m);
+  const order = steps.map(([label]) => label);
+  assert.ok(order.indexOf('initialize') < order.indexOf('notifications/initialized') && order.indexOf('notifications/initialized') < order.indexOf('tools/list'));
+  assert.match(steps[0][0], /^server\/discover \(refused, fell back\)$/, 'the refused 2026-07-28 probe is a fallback, not a failure');
+  assert.equal(steps.some(([, st]) => st === 'fail' || st === 'not_reached'), false);
 });
 
 test('AC-DIAG-FLOW-02: Stateless connection drawn', { skip }, async () => {

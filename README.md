@@ -136,8 +136,8 @@ Browsers can't call most MCP servers directly because the servers don't send COR
 | Exploring | Tools, resources and prompts; form or raw JSON-RPC; raw request and response panels | Shipped |
 | Authentication | MCP OAuth discovery, CIMD / DCR, PKCE, `iss` check; bearer, API key, client credentials | Shipped (0.10.0) |
 | Diagnostics | Log with timing, health monitor, ok / slow / failed timeline, latency chart | Shipped |
-| Compliance | Pass / warn / fail check against the protocol version the server claims | In progress: rule engine done, rules and report next ([roadmap 4](ROADMAP.md)) |
-| Workflow | Log-driven hints, flow diagram, replay, copy as cURL, variables, collections | Planned ([roadmap 5](ROADMAP.md)) |
+| Compliance | Pass / warn / fail check against the protocol version the server claims | Shipped: Compliance tab with JSON, Markdown and JUnit downloads, `/compliance` endpoint and CLI ([roadmap 4](ROADMAP.md)) |
+| Workflow | Log-driven hints, flow diagram, replay, copy as cURL, variables, collections | In progress: hints, flow diagram, replay with edit and compare, copy as cURL or PowerShell shipped; variables and collections next ([roadmap 5](ROADMAP.md)) |
 | Packaging | Docker image; signed Mac and Windows builds | Planned ([roadmap 6 and 7](ROADMAP.md)) |
 | Agent playground | Test tool descriptions with a local model | Planned ([roadmap 8](ROADMAP.md)) |
 

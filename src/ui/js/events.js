@@ -35,6 +35,7 @@ var CLICK_ACTIONS = {
   startComplianceCheck: function() { startComplianceCheck(); },
   copyComplianceMarkdown: function() { copyComplianceMarkdown(); },
   downloadComplianceJson: function() { downloadComplianceJson(); },
+  downloadComplianceJunit: function() { downloadComplianceJunit(); },
   toggleComplianceQuiet: function() { toggleComplianceQuiet(); },
   toggleMonitor: function() { toggleMonitor(); },
   doProbe: function() { doProbe(); },
@@ -62,7 +63,11 @@ var CLICK_ACTIONS = {
   downloadFlowMd: function() { downloadFlowMd(); },
   replayLogEntry: function(el, ev, key, n) { replayLogEntry(n); },
   copyLogCurl: function(el, ev, key, n) { copyLogCurl(n); },
-  copyLogPowerShell: function(el, ev, key, n) { copyLogPowerShell(n); }
+  copyLogPowerShell: function(el, ev, key, n) { copyLogPowerShell(n); },
+  editReplay: function(el, ev, key, n) { editReplay(n); },
+  sendEditedReplay: function(el, ev, key, n) { sendEditedReplay(n); },
+  cancelEditReplay: function(el, ev, key, n) { cancelEditReplay(n); },
+  toggleSecretsOnce: function() { toggleSecretsOnce(); }
 };
 
 var INPUT_ACTIONS = {
