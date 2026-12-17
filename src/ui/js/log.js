@@ -88,10 +88,17 @@ function renderLogStatus(e) {
   return '';
 }
 
+function renderLogHints(e) {
+  var fail = e.dir === 'err' || (e.httpStatus && e.httpStatus >= 400) || (e.diag && e.diag.ok === false);
+  if (!fail) return '';
+  var hints = hintsFor(e, hintContext());
+  return hints.length ? renderHintItems(hints) : '';
+}
+
 function renderLogEntry(e) {
   var label = e.dir === 'req' ? 'REQ' : e.dir === 'err' ? 'ERR' : e.dir === 'sse' ? 'SSE' : 'RES';
   var ts = fmtClock(e.time.getTime());
-  var html = '<div class="log-entry" data-seq="' + e.seq + '"><div class="log-entry-header" onclick="toggleLogEntry(' + e.seq + ',this)">';
+  var html = '<div class="log-entry" data-seq="' + e.seq + '"><div class="log-entry-header" data-action="toggleLogEntry" data-idx="' + e.seq + '">';
   html += '<span class="log-pill ' + e.dir + '">' + label + '</span>' + renderLogStatus(e);
   html += '<span class="log-method">' + esc(e.method) + '</span>';
   if (e.sseEvents) html += '<span style="font-size:10px;color:var(--info)">' + e.sseEvents + ' events</span>';
@@ -99,7 +106,7 @@ function renderLogEntry(e) {
     html += '<span class="log-timing' + (e.diag.totalMs > diag.slowMs ? ' slow' : '') + '">' + fmtMs(e.diag.totalMs) + '</span>';
   }
   html += '<span class="log-time">' + ts + '</span></div>';
-  html += '<div class="log-body" hidden>' + (e.diag ? renderLogTiming(e) : '') + '</div></div>';
+  html += '<div class="log-body" hidden>' + (e.diag ? renderLogTiming(e) : '') + '</div>' + renderLogHints(e) + '</div>';
   return html;
 }
 
@@ -116,7 +123,7 @@ function renderLogDetails(e) {
   var bodyStr = typeof e.body === 'string' ? e.body : JSON.stringify(e.body, null, 2);
   html += '<div class="log-body-section"><div class="log-body-label">Body</div>';
   html += '<div class="log-body-content">' + esc(bodyStr) + '</div></div>';
-  return html;
+  return html + renderReplayActions(e);
 }
 
 function renderLog() {

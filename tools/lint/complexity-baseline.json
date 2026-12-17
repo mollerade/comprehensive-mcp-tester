@@ -1,42 +1,11 @@
 {
-  "src/hosts/node-server.js": {
-    "complexity": {
-      "(unnamed #1)": 12
-    }
-  },
-  "src/ui/js/auth.js": {
-    "complexity": {
-      "acceptToken": 15,
-      "authHeaders": 11,
-      "registerClient": 12
-    },
-    "max-lines": {
-      "(file)": 549
-    }
-  },
   "src/ui/js/diagnostics.js": {
     "complexity": {
-      "computeStats": 16,
       "exportReport": 13,
-      "renderLatencyChart": 24,
       "showProbeTip": 14
     },
-    "max-lines-per-function": {
-      "renderLatencyChart": 83
-    },
     "sonarjs/cognitive-complexity": {
-      "computeStats": 27,
-      "exportReport": 18,
-      "renderLatencyChart": 41
-    }
-  },
-  "src/ui/js/schema.js": {
-    "complexity": {
-      "suggestArgs": 13,
-      "suggestValue": 32
-    },
-    "sonarjs/cognitive-complexity": {
-      "suggestValue": 37
+      "exportReport": 18
     }
   },
   "src/ui/js/transport.js": {
@@ -49,14 +18,8 @@
   "src/ui/js/views.js": {
     "complexity": {
       "collectFormArgs": 16,
-      "hydrateExpanded": 19,
       "renderItemList": 11,
-      "renderReqRes": 12,
-      "renderToolDetail": 20
-    },
-    "sonarjs/cognitive-complexity": {
-      "hydrateExpanded": 32,
-      "renderToolDetail": 27
+      "renderReqRes": 12
     }
   },
   "tests/hosts.test.mjs": {

@@ -24,45 +24,59 @@ function percentile(sorted, p) {
   return sorted[idx];
 }
 
-function computeStats() {
-  var ps = diag.probes;
-  var total = ps.length, okCount = 0, slowCount = 0, failCount = 0;
-  var lat = [], errCounts = {}, overheads = [];
-  var curStreak = 0, maxStreak = 0, lastFailAt = null;
+function percentiles(sorted) {
+  return {
+    p50: percentile(sorted, 0.50),
+    p95: percentile(sorted, 0.95),
+    p99: percentile(sorted, 0.99),
+    min: sorted.length ? sorted[0] : null,
+    max: sorted.length ? sorted[sorted.length - 1] : null
+  };
+}
 
-  for (var i = 0; i < total; i++) {
-    var p = ps[i], c = probeClass(p);
-    if (c === 'fail') {
-      failCount++;
-      var k = p.errorType || 'unknown';
-      errCounts[k] = (errCounts[k] || 0) + 1;
-      lastFailAt = p.t;
-    } else {
-      okCount++;
-      if (c === 'slow') slowCount++;
-      if (p.ms != null) lat.push(p.ms);
-      if (p.overhead != null) overheads.push(p.overhead);
-    }
-  }
+function streaks(ps) {
+  var curStreak = 0, maxStreak = 0, run = 0;
   for (var j = ps.length - 1; j >= 0; j--) {
     if (probeClass(ps[j]) === 'fail') curStreak++; else break;
   }
-  var run = 0;
   for (var m = 0; m < ps.length; m++) {
     if (probeClass(ps[m]) === 'fail') { run++; if (run > maxStreak) maxStreak = run; }
     else run = 0;
   }
+  return { curStreak: curStreak, maxStreak: maxStreak };
+}
 
-  lat.sort(function(a,b){ return a-b; });
-  overheads.sort(function(a,b){ return a-b; });
+function counts(ps) {
+  var ok = 0, slow = 0, fail = 0, lat = [], overheads = [], errCounts = {}, lastFailAt = null;
+  for (var i = 0; i < ps.length; i++) {
+    var p = ps[i], c = probeClass(p);
+    if (c === 'fail') {
+      fail++;
+      var k = p.errorType || 'unknown';
+      errCounts[k] = (errCounts[k] || 0) + 1;
+      lastFailAt = p.t;
+    } else {
+      ok++;
+      if (c === 'slow') slow++;
+      if (p.ms != null) lat.push(p.ms);
+      if (p.overhead != null) overheads.push(p.overhead);
+    }
+  }
+  return { ok: ok, slow: slow, fail: fail, lat: lat, overheads: overheads, errCounts: errCounts, lastFailAt: lastFailAt };
+}
 
+function computeStats() {
+  var ps = diag.probes, total = ps.length;
+  var ct = counts(ps), sk = streaks(ps);
+  ct.lat.sort(function(a, b) { return a - b; });
+  ct.overheads.sort(function(a, b) { return a - b; });
+  var pct = percentiles(ct.lat);
   return {
-    total: total, ok: okCount, slow: slowCount, fail: failCount,
-    uptime: total ? (okCount / total) * 100 : null,
-    p50: percentile(lat, 0.50), p95: percentile(lat, 0.95), p99: percentile(lat, 0.99),
-    min: lat.length ? lat[0] : null, max: lat.length ? lat[lat.length-1] : null,
-    medOverhead: percentile(overheads, 0.50),
-    errCounts: errCounts, curStreak: curStreak, maxStreak: maxStreak, lastFailAt: lastFailAt
+    total: total, ok: ct.ok, slow: ct.slow, fail: ct.fail,
+    uptime: total ? (ct.ok / total) * 100 : null,
+    p50: pct.p50, p95: pct.p95, p99: pct.p99, min: pct.min, max: pct.max,
+    medOverhead: percentile(ct.overheads, 0.50),
+    errCounts: ct.errCounts, curStreak: sk.curStreak, maxStreak: sk.maxStreak, lastFailAt: ct.lastFailAt
   };
 }
 
@@ -109,7 +123,7 @@ function runMonitorCycle(runId) {
 function startMonitor() {
   var url = document.getElementById('urlInput').value.trim();
   if (!url) { showToast('Enter a server URL first', 'err'); return; }
-  if (!state.connected) state.serverUrl = url;
+  if (!state.connected) serverUrlSet(url);
   var iv = parseInt(document.getElementById('monInterval').value, 10) || 0;
   if (!iv) { showToast('Pick a probe interval first', 'err'); return; }
   diag.intervalMs = iv;
@@ -171,7 +185,7 @@ function updateDiagnosticsTab(ct) {
 
 function renderMonitorBar() {
   var h = '<div class="monitor-bar">';
-  h += '<div class="control-group">Probe every<select id="monInterval" onchange="onIntervalChange()">';
+  h += '<div class="control-group">Probe every<select id="monInterval" data-change="onIntervalChange">';
   var opts = [[0,'Off'],[5000,'5s'],[10000,'10s'],[30000,'30s'],[60000,'60s'],[300000,'5m']];
   for (var i = 0; i < opts.length; i++) {
     h += '<option value="' + opts[i][0] + '"' + (diag.intervalMs === opts[i][0] ? ' selected' : '') + '>' + opts[i][1] + '</option>';
@@ -183,12 +197,12 @@ function renderMonitorBar() {
     h += '<option value="' + pm[j][0] + '"' + (diag.probeMethod === pm[j][0] ? ' selected' : '') + '>' + pm[j][1] + '</option>';
   }
   h += '</select></div>';
-  h += '<div class="control-group">Slow above<input type="number" id="slowInput" value="' + diag.slowMs + '" min="1" step="100" oninput="onSlowChange()" onchange="onSlowChange()"></div>';
-  h += '<button id="monToggleBtn" class="btn ' + (diag.running ? 'btn-stop' : 'btn-primary') + ' btn-sm" onclick="toggleMonitor()">' + (diag.running ? 'Stop monitor' : 'Start monitor') + '</button>';
+  h += '<div class="control-group">Slow above<input type="number" id="slowInput" value="' + diag.slowMs + '" min="1" step="100" data-input="onSlowChange" data-change="onSlowChange"></div>';
+  h += '<button id="monToggleBtn" class="btn ' + (diag.running ? 'btn-stop' : 'btn-primary') + ' btn-sm" data-action="toggleMonitor">' + (diag.running ? 'Stop monitor' : 'Start monitor') + '</button>';
   h += '<div class="control-group" style="margin-left:auto">';
-  h += '<button class="btn btn-ghost btn-sm" onclick="doProbe()">Probe now</button>';
-  h += '<button class="btn btn-ghost btn-sm" onclick="exportReport()">Export report</button>';
-  h += '<button class="btn btn-ghost btn-sm" onclick="resetDiag()">Reset</button>';
+  h += '<button class="btn btn-ghost btn-sm" data-action="doProbe">Probe now</button>';
+  h += '<button class="btn btn-ghost btn-sm" data-action="exportReport">Export report</button>';
+  h += '<button class="btn btn-ghost btn-sm" data-action="resetDiag">Reset</button>';
   h += '</div></div>';
   return h;
 }
@@ -214,8 +228,7 @@ function renderDiagStrip(s) {
   for (var k = start; k < diag.probes.length; k++) {
     var p = diag.probes[k], c = probeClass(p);
     h += '<div class="strip-cell ' + c + '" data-i="' + k + '" ' +
-         'onmouseenter="showProbeTip(event,' + k + ')" onmouseleave="hideTip()" ' +
-         'onclick="showProbeTip(event,' + k + ')"></div>';
+         'data-hover="showProbeTip" data-action="showProbeTip" data-idx="' + k + '"></div>';
   }
   h += '</div></div><div class="legend">';
   h += '<span class="legend-item"><span class="legend-swatch" style="background:var(--st-ok)"></span>OK (under ' + fmtMs(diag.slowMs) + ')</span>';
@@ -249,87 +262,14 @@ function kpi(label, value, unit, note, cls) {
 }
 
 function renderLatencyChart(s) {
-  var W = 600, H = 150, padL = 44, padR = 10, padT = 12, padB = 20;
   var ps = diag.probes;
   if (!ps.length) return '<div class="empty-state">No samples</div>';
-
-  var dataMax = s.max != null ? s.max : 1;
-  if (diag.slowMs > dataMax) dataMax = diag.slowMs;
-  if (dataMax <= 0) dataMax = 1;
-
-  // Round the axis up to a readable step (1/2/2.5/5 x 10^n) so ticks land
-  // on values a human can compare against.
-  var rawStep = (dataMax * 1.05) / 3;
-  var mag = Math.pow(10, Math.floor(Math.log(rawStep) / Math.LN10));
-  var norm = rawStep / mag;
-  var step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10) * mag;
-  var tickCount = Math.max(1, Math.ceil((dataMax * 1.05) / step));
-  var maxV = step * tickCount;
-
-  var n = ps.length;
-  var plotW = W - padL - padR, plotH = H - padT - padB;
-  function xOf(i) { return padL + (n === 1 ? plotW / 2 : (i / (n - 1)) * plotW); }
-  function yOf(v) { return padT + plotH - (v / maxV) * plotH; }
-
-  var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="height:auto;display:block" role="img" aria-label="Response time over time">';
-
-  for (var g = 0; g <= tickCount; g++) {
-    var val = step * g, y = yOf(val);
-    svg += '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y.toFixed(1) + '" stroke="var(--viz-grid)" stroke-width="1"/>';
-    svg += '<text x="' + (padL - 6) + '" y="' + (y + 3.5).toFixed(1) + '" text-anchor="end" font-size="9" fill="var(--viz-muted)" font-family="ui-monospace,monospace">' + fmtMs(val) + '</text>';
-  }
-
-  if (diag.slowMs < maxV) {
-    var ty = yOf(diag.slowMs);
-    svg += '<line x1="' + padL + '" y1="' + ty.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + ty.toFixed(1) + '" stroke="var(--st-slow)" stroke-width="1.5" stroke-dasharray="4 3"/>';
-    svg += '<text x="' + (W - padR) + '" y="' + (ty - 4).toFixed(1) + '" text-anchor="end" font-size="9" fill="var(--st-slow)" font-family="ui-monospace,monospace">slow threshold</text>';
-  }
-
-  // Split successes into runs, breaking across failures rather than
-  // interpolating over an outage. A run of one renders as a dot —
-  // otherwise isolated successes between failures would be invisible.
-  var segs = [], cur = [];
-  for (var i = 0; i < n; i++) {
-    if (ps[i].ok && ps[i].ms != null) cur.push(i);
-    else { if (cur.length) segs.push(cur); cur = []; }
-  }
-  if (cur.length) segs.push(cur);
-
-  for (var sgi = 0; sgi < segs.length; sgi++) {
-    var seg = segs[sgi];
-    if (seg.length === 1) {
-      var si = seg[0];
-      svg += '<circle cx="' + xOf(si).toFixed(1) + '" cy="' + yOf(ps[si].ms).toFixed(1) + '" r="2.5" fill="var(--viz-line)"/>';
-    } else {
-      var d = '';
-      for (var q = 0; q < seg.length; q++) {
-        d += (q ? 'L' : 'M') + xOf(seg[q]).toFixed(1) + ' ' + yOf(ps[seg[q]].ms).toFixed(1) + ' ';
-      }
-      svg += '<path d="' + d.trim() + '" fill="none" stroke="var(--viz-line)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
-      var last = seg[seg.length - 1];
-      svg += '<circle cx="' + xOf(last).toFixed(1) + '" cy="' + yOf(ps[last].ms).toFixed(1) + '" r="2" fill="var(--viz-line)"/>';
-    }
-  }
-
-  var baseY = padT + plotH;
-  for (var f = 0; f < n; f++) {
-    if (!ps[f].ok) {
-      svg += '<rect x="' + (xOf(f) - 1.5).toFixed(1) + '" y="' + (baseY - 9) + '" width="3" height="9" rx="1.5" fill="var(--st-fail)"/>';
-    }
-  }
-
-  svg += '<line x1="' + padL + '" y1="' + baseY + '" x2="' + (W - padR) + '" y2="' + baseY + '" stroke="var(--viz-axis)" stroke-width="1"/>';
-  svg += '<text x="' + padL + '" y="' + (H - 6) + '" font-size="9" fill="var(--viz-muted)" font-family="ui-monospace,monospace">' + fmtClock(ps[0].t) + '</text>';
-  if (n > 1) {
-    svg += '<text x="' + (W - padR) + '" y="' + (H - 6) + '" text-anchor="end" font-size="9" fill="var(--viz-muted)" font-family="ui-monospace,monospace">' + fmtClock(ps[n-1].t) + '</text>';
-  }
-  svg += '</svg>';
-
-  var note = '<div style="font-size:11px;color:var(--ink-muted);margin-top:8px">';
-  note += 'Range ' + fmtMs(s.min) + ' \u2013 ' + fmtMs(s.max);
+  var g = chartGeometry(ps, 600, 150, { maxMs: s.max, slowMs: diag.slowMs });
+  var svg = '<svg viewBox="0 0 ' + g.w + ' ' + g.h + '" width="100%" style="height:auto;display:block" role="img" aria-label="Response time over time">';
+  svg += svgAxes(g, ps) + svgPath(g) + '</svg>';
+  var note = '<div style="font-size:11px;color:var(--ink-muted);margin-top:8px">Range ' + fmtMs(s.min) + ' \u2013 ' + fmtMs(s.max);
   if (s.medOverhead != null) note += ' \u00b7 median proxy overhead ' + fmtMs(s.medOverhead) + ' (browser\u2192Worker; the rest is the origin)';
-  note += '</div>';
-  return svg + note;
+  return svg + note + '</div>';
 }
 
 function renderBreakdown(s) {

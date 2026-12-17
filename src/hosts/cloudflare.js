@@ -20,12 +20,12 @@
  */
 import { proxyMcp } from '../core/proxy.js';
 import { logProxyCall } from '../core/proxy-log.js';
-import { runComplianceCheck } from '../core/compliance/run.js';
 import { parseConfig, describeConfig } from '../core/config.js';
-import { clientMetadataDocument, CLIENT_METADATA_PATH, CALLBACK_PATH } from '../core/oauth-client.js';
-import { CONTENT_SECURITY_POLICY, baseHeaders } from '../core/security-headers.js';
+import { clientMetadataDocument } from '../core/oauth-client.js';
+import { contentSecurityPolicy, baseHeaders } from '../core/security-headers.js';
+import { matchRoute } from '../core/routes.js';
 
-/* global HTML, VERSION */
+/* global HTML, VERSION, SCRIPT_HASH */
 
 export async function handleRequest(request, env) {
   try {
@@ -37,29 +37,24 @@ export async function handleRequest(request, env) {
   }
 }
 
-function isUiPage(method, pathname) {
-  return method === 'GET' && (pathname === '/' || pathname === '' || pathname === CALLBACK_PATH);
-}
-
 function serveHealthz(env) {
   var settings = workerConfig(env);
   var version = typeof VERSION !== 'undefined' ? VERSION : 'unknown';
   return cfJson(200, { ok: true, version: version, policy: describeConfig(settings.config) });
 }
 
-var POST_ROUTES = { '/proxy': proxyMcp, '/compliance': runComplianceCheck };
-
 async function route(request, env) {
   var url = new URL(request.url);
-  if (isUiPage(request.method, url.pathname)) {
-    return new Response(HTML, { headers: baseHeaders({ 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': CONTENT_SECURITY_POLICY }) });
+  var match = matchRoute(request.method, url.pathname);
+  if (match.kind === 'ui') {
+    var csp = contentSecurityPolicy(typeof SCRIPT_HASH !== 'undefined' ? SCRIPT_HASH : null);
+    return new Response(HTML, { headers: baseHeaders({ 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': csp }) });
   }
-  if (request.method === 'GET' && url.pathname === '/healthz') return serveHealthz(env);
-  if (request.method === 'GET' && url.pathname === CLIENT_METADATA_PATH) return cfJson(200, clientMetadataDocument(url.origin));
-  var postRun = request.method === 'POST' ? POST_ROUTES[url.pathname] : null;
-  if (postRun) return servePost(request, url, env, postRun);
+  if (match.kind === 'healthz') return serveHealthz(env);
+  if (match.kind === 'cimd') return cfJson(200, clientMetadataDocument(url.origin));
+  if (match.kind === 'post') return servePost(request, url, env, match.run);
   // No CORS grants: preflights from other origins get no Access-Control headers and fail
-  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: baseHeaders() });
+  if (match.kind === 'options') return new Response(null, { status: 204, headers: baseHeaders() });
   return new Response('Not found', { status: 404, headers: baseHeaders({ 'Content-Type': 'text/plain' }) });
 }
 

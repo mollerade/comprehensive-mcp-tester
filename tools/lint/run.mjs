@@ -19,6 +19,7 @@ import { readFileSync, writeFileSync, existsSync, realpathSync } from 'node:fs';
 import { join, dirname, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
+import { assembleJs } from '../../src/ui/assemble.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
@@ -149,12 +150,33 @@ function writeBaseline({ plain, regressed, current }, hadBaseline) {
   process.stdout.write(`baseline written: ${countOf(current)} offender(s)\n`);
 }
 
+/** Lint the assembled browser script as one unit with no-undef enabled */
+export async function lintAssembledClient(code = assembleJs()) {
+  const require = createRequire(join(HERE, 'package.json'));
+  const { ESLint } = await import(pathToFileURL(require.resolve('eslint')).href);
+  const globalsMod = await import(pathToFileURL(require.resolve('globals')).href);
+  const browserGlobals = globalsMod.default?.browser || globalsMod.browser || {};
+  const eslint = new ESLint({
+    cwd: ROOT,
+    overrideConfigFile: true,
+    overrideConfig: [{
+      languageOptions: { ecmaVersion: 2020, sourceType: 'script', globals: browserGlobals },
+      rules: { 'no-undef': 'error' },
+    }],
+  });
+  const [res] = await eslint.lintText(code, { filePath: 'src/ui/assembled-client.js' });
+  return (res?.messages || []).filter((m) => m.fatal || m.ruleId === 'no-undef')
+    .map((m) => `assembled-client.js:${m.line}:${m.column} ${m.ruleId || 'parse'}: ${m.message}`);
+}
+
 async function main(argv) {
   const eslint = await loadEslint();
   const results = await eslint.lintFiles(['.']);
   const hadBaseline = existsSync(BASELINE);
   const baseline = hadBaseline ? JSON.parse(readFileSync(BASELINE, 'utf8')) : {};
   const verdict = judge(results, baseline, (r) => r.source ?? readFileSync(r.filePath, 'utf8'));
+  const clientUndef = await lintAssembledClient();
+  if (clientUndef.length) verdict.plain.push(...clientUndef);
   if (argv.includes('--write-baseline')) return writeBaseline(verdict, hadBaseline);
 
   const problems = [...verdict.plain, ...verdict.regressed,

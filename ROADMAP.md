@@ -11,7 +11,7 @@ Milestone versions below are the fork's plan for when each item lands, one theme
 | 3 | Authentication | Shipped | - | 0.10.0 |
 | 9 | Stabilisation and security: safe proxy, correct client, safe to share, operable | Planned | [#81](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/81) | 0.0.2 to 0.0.5 |
 | 4 | Spec compliance check | In progress | [#8](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/8) | 0.0.6 to 0.0.7 |
-| 10 | Maintainable client | Planned | - | 0.0.8 |
+| ~~10~~ | ~~Maintainable client~~ | **Shipped** | - | ~~0.0.8~~ |
 | 5 | Log-driven hints, flow diagram, replay, cURL, variables, collections | Planned | [#19](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/19) | 0.0.9 to 0.0.11 |
 | 11 | Protocol 2026-07-28 completeness | Planned | [#110](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/110) | 0.0.12 |
 | 12 | Compliance checks in CI | Planned | [#115](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/115) | 0.0.13 |

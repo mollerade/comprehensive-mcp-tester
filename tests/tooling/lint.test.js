@@ -76,3 +76,34 @@ test('AC-PROXY-PIPE-02: complexity within the ceilings', { skip: needsEslint }, 
   const [result] = await (await loadEslint()).lintFiles([join(ROOT, 'src/core/proxy.js')]);
   assert.deepEqual(result.messages.map((m) => `${m.line}: ${m.message}`), []);
 });
+
+test('AC-REFAC-HOTSPOTS-01: Baseline shrinks', { skip: needsEslint }, () => {
+  const baseline = JSON.parse(readFileSync(join(ROOT, 'tools/lint/complexity-baseline.json'), 'utf8'));
+  assert.equal(baseline['src/ui/js/auth.js'], undefined, 'auth.js must be split out of the baseline');
+  assert.equal(baseline['src/ui/js/schema.js'], undefined, 'schema.js must leave the baseline');
+  assert.equal(baseline['src/hosts/node-server.js'], undefined, 'node-server.js must leave the baseline');
+  const diag = baseline['src/ui/js/diagnostics.js'] || {};
+  assert.equal(diag.complexity?.renderLatencyChart, undefined);
+  assert.equal(diag.complexity?.computeStats, undefined);
+  const views = baseline['src/ui/js/views.js'] || {};
+  assert.equal(views.complexity?.hydrateExpanded, undefined);
+  assert.equal(views.complexity?.renderToolDetail, undefined);
+});
+
+test('AC-REFAC-EVENTS-01: No unsafe-inline for scripts', async () => {
+  const { build } = await import('../../scripts/build.mjs');
+  const { contentSecurityPolicy } = await import('../../src/core/security-headers.js');
+  const { scriptHash } = build({ write: false });
+  const hashes = Array.isArray(scriptHash) ? scriptHash : [scriptHash];
+  const csp = contentSecurityPolicy(hashes);
+  const scriptSrc = csp.split(';').map((d) => d.trim()).find((d) => d.startsWith('script-src')) || '';
+  assert.ok(hashes.length >= 2, 'must hash both theme-init and main inline scripts');
+  for (const h of hashes) assert.ok(scriptSrc.includes(`'sha256-${h}'`), 'script-src must carry sha256 hash');
+  assert.equal(scriptSrc.includes("'unsafe-inline'"), false, 'script-src must not allow unsafe-inline');
+});
+
+test('AC-REFAC-EVENTS-02: Undefined names fail lint', { skip: needsEslint }, async () => {
+  const { lintAssembledClient } = await import('../../tools/lint/run.mjs');
+  const problems = await lintAssembledClient('function broken() { return misspeltCrossFileCall(); }\n');
+  assert.ok(problems.some((p) => p.includes('misspeltCrossFileCall')), problems.join('\n'));
+});

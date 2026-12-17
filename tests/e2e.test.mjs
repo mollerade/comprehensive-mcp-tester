@@ -48,7 +48,7 @@ const waitDraftRes = () => page.waitForFunction(() => { const d = window.state.d
 // `after` skips calls recorded earlier, so a path reused across tests can't match a stale one.
 /** The newest recorded call to `method` (on `path`, if given) at index `after` or later */
 function findCall(method, path, after) {
-  const matches = (c) => c.body.method === method && (path === undefined || c.path === path);
+  const matches = (c) => c.body?.method === method && (path === undefined || c.path === path);
   return mock.calls.slice(after).reverse().find(matches);
 }
 
@@ -469,5 +469,9 @@ test('AC-SEC-CSP-02: the app still functions under the policy', { skip }, async 
   assert.ok(csp && csp.includes("connect-src 'self'"), 'the page was not served with the policy');
   // Runs last: every flow above (connect, both eras, sign-in with pop-up and redirect, execute,
   // diagnostics, theme) has run under the policy by now, and none may have been blocked.
+  assert.deepEqual(cspViolations, []);
+});
+
+test('AC-REFAC-EVENTS-03: No CSP violations', { skip }, async () => {
   assert.deepEqual(cspViolations, []);
 });
