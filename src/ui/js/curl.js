@@ -27,7 +27,10 @@ function revealedHeaderValue(k, val) {
 }
 
 function applySnippetHeader(out, k, val, o) {
-  if (!isSecretHeader(k)) { setSnippetHeader(out, k, val); return; }
+  if (!isSecretHeader(k)) {
+    setSnippetHeader(out, k, o.includeSecrets ? val : redactSecretVarString(val));
+    return;
+  }
   var shown = o.includeSecrets ? revealedHeaderValue(k, val) : null;
   if (shown !== null) setSnippetHeader(out, k, shown);
   else setSnippetHeader(out, k, k.toLowerCase() === 'authorization' ? redactedAuthValue(val, false, o.envToken) : o.envKey);

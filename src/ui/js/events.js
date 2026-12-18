@@ -67,7 +67,8 @@ var CLICK_ACTIONS = {
   editReplay: function(el, ev, key, n) { editReplay(n); },
   sendEditedReplay: function(el, ev, key, n) { sendEditedReplay(n); },
   cancelEditReplay: function(el, ev, key, n) { cancelEditReplay(n); },
-  toggleSecretsOnce: function() { toggleSecretsOnce(); }
+  toggleSecretsOnce: function() { toggleSecretsOnce(); },
+  runCollectionIdx: function(el, ev, key, n) { runCollection(n); }
 };
 
 var INPUT_ACTIONS = {
@@ -82,6 +83,7 @@ var CHANGE_ACTIONS = {
   onIntervalChange: function() { onIntervalChange(); },
   onSlowChange: function() { onSlowChange(); },
   onAuthModeChange: function() { onAuthModeChange(); },
+  switchEnvironment: function(el) { switchEnvironment(el.value); },
   saveFormDraft: function(el) { saveFormDraft(el.getAttribute('data-key'), parseInt(el.getAttribute('data-idx'), 10)); }
 };
 
@@ -104,10 +106,17 @@ function onDelegatedChange(ev) {
   if (fn) fn(el, ev);
 }
 
+function handleCollectionReorderKey(ev) {
+  if (!ev.altKey || (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown')) return;
+  if (moveCollectionByTarget(ev.target, ev.key === 'ArrowUp' ? -1 : 1) && state.activeTab === 'collections') renderTab();
+}
+
 function onDelegatedKeydown(ev) {
   if (ev.target && ev.target.getAttribute && ev.target.getAttribute('data-keydown') === 'connectOnEnter' && ev.key === 'Enter') {
     handleConnect();
+    return;
   }
+  handleCollectionReorderKey(ev);
 }
 
 function onDelegatedOver(ev) {

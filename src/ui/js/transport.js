@@ -138,7 +138,7 @@ function legacyHeaders() {
 
 function requestHeaders(body) {
   var hdrs = { 'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream' };
-  copyHeaders(hdrs, state.headers);
+  copyHeaders(hdrs, resolveHeadersVars(state.headers));
   copyHeaders(hdrs, authHeaders());
   return copyHeaders(hdrs, body.method && speaksModern(body) ? modernHeaders(body) : legacyHeaders());
 }
@@ -240,20 +240,28 @@ function postToServer(body, signal) {
 
 /* label: how the Log names the request (a replay says which entry it repeats) */
 function sendBody(body, source, signal, label) {
-  var method = body.method || 'raw';
+  var missing = findMissingSendVars(body);
+  if (missing.length) {
+    var msg = 'Undefined variable: ' + missing[0];
+    showToast(msg, 'err');
+    return Promise.resolve({ isErr: true, blocked: true, data: { error: { message: msg } } });
+  }
+  var resolvedBody = resolveJsonVars(body);
+  var method = resolvedBody.method || 'raw';
   var gen = state.generation;
-  applyModernMeta(body);
-  var hdrs = logSafeHeaders(requestHeaders(body));
-  var reqCtx = { method: method, url: state.serverUrl, headers: hdrs, body: body };
-  addLog('req', label || method, { body: body, reqHeaders: hdrs }, null, null, null);
+  applyModernMeta(resolvedBody);
+  var hdrs = logSafeHeaders(redactSecretVarDeep(requestHeaders(resolvedBody)));
+  var loggedBody = redactSecretVarDeep(resolvedBody);
+  var reqCtx = { method: method, url: state.serverUrl, headers: hdrs, body: loggedBody };
+  addLog('req', label || method, { body: loggedBody, reqHeaders: hdrs }, null, null, null);
   return ensureFreshToken()
-    .then(function() { return postToServer(body, signal); })
-    .then(function(res) { return retryAfterRenewal(res, body, method, gen); })
-    .then(function(res) { return handleResponse(res, method, source, gen, body.id, reqCtx); })
+    .then(function() { return postToServer(resolvedBody, signal); })
+    .then(function(res) { return retryAfterRenewal(res, resolvedBody, method, gen); })
+    .then(function(res) { return handleResponse(res, method, source, gen, resolvedBody.id, reqCtx); })
     .then(function(r) {
       var canReinit = state.era === 'legacy' && state.connected && r.status === 404 &&
         method !== 'initialize' && method !== 'notifications/initialized' && !state.reinitializing;
-      if (canReinit && !isStale(gen)) return reinitAndRetry(body, source, signal, gen, label);
+      if (canReinit && !isStale(gen)) return reinitAndRetry(resolvedBody, source, signal, gen, label);
       return r;
     })
     .catch(function(e) { return handleSendFailure(e, method, source, gen); });
@@ -307,8 +315,11 @@ function errorDetailOf(d, status, data) {
 function handleConnect() {
   if (state.connecting) return;
   if (state.connected) { disconnect(); return; }
-  var url = document.getElementById('urlInput').value.trim();
-  if (!url) { showToast('Enter a server URL first', 'err'); return; }
+  var rawUrl = document.getElementById('urlInput').value.trim();
+  if (!rawUrl) { showToast('Enter a server URL first', 'err'); return; }
+  var urlRes = resolveVarString(rawUrl);
+  if (urlRes.missing.length) { showToast('Undefined variable: ' + urlRes.missing[0], 'err'); return; }
+  var url = urlRes.value;
   var gen = connectStart(url);
   var startedAt = Date.now();
   persistCurrent();
