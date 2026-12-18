@@ -74,7 +74,7 @@ test('AC-DIAG-HINTS-06: Hints are dismissible', { skip }, async () => {
 test('AC-DIAG-FLOW-01: Legacy handshake drawn', { skip }, async () => {
   await page.fill('#urlInput', `${mock.base}/mcp`);
   await page.click('#connectBtn');
-  await page.waitForFunction(() => window.state.connected && window.state.tools.length > 0, null, { timeout: 10000 });
+  await page.waitForFunction(() => window.state.connected && window.state.tools.length > 0 && window.state.resources.length > 0 && window.state.prompts.length > 0, null, { timeout: 10000 });
   await page.click('.tab-btn[data-tab="flow"]');
   const steps = await page.$$eval('.flow-step', (els) => els.map((g) => [g.textContent, g.getAttribute('data-status')]));
   const status = Object.fromEntries(steps);
