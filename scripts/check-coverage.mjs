@@ -67,6 +67,10 @@ function collectLcov() {
     'tests/ui-logic-cov-5.test.mjs',
     'tests/ui-logic-v009.test.mjs',
     'tests/ui-logic-v010.test.mjs',
+    'tests/ui-logic-v011.test.mjs',
+    'tests/ui-logic-v011-workflow.test.mjs',
+    'tests/ui-logic-v012.test.mjs',
+    'tests/ui-logic-v012-agent.test.mjs',
   ], { cwd: ROOT, encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 });
   if (r.status !== 0) {
     process.stderr.write(r.stderr || r.stdout || 'coverage run failed\n');

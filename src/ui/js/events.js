@@ -35,6 +35,7 @@ var CLICK_ACTIONS = {
   startComplianceCheck: function() { startComplianceCheck(); },
   copyComplianceMarkdown: function() { copyComplianceMarkdown(); },
   downloadComplianceJson: function() { downloadComplianceJson(); },
+  downloadComplianceJunit: function() { downloadComplianceJunit(); },
   toggleComplianceQuiet: function() { toggleComplianceQuiet(); },
   toggleMonitor: function() { toggleMonitor(); },
   doProbe: function() { doProbe(); },
@@ -62,7 +63,14 @@ var CLICK_ACTIONS = {
   downloadFlowMd: function() { downloadFlowMd(); },
   replayLogEntry: function(el, ev, key, n) { replayLogEntry(n); },
   copyLogCurl: function(el, ev, key, n) { copyLogCurl(n); },
-  copyLogPowerShell: function(el, ev, key, n) { copyLogPowerShell(n); }
+  copyLogPowerShell: function(el, ev, key, n) { copyLogPowerShell(n); },
+  editReplay: function(el, ev, key, n) { editReplay(n); },
+  sendEditedReplay: function(el, ev, key, n) { sendEditedReplay(n); },
+  cancelEditReplay: function(el, ev, key, n) { cancelEditReplay(n); },
+  toggleSecretsOnce: function() { toggleSecretsOnce(); },
+  runCollectionIdx: function(el, ev, key, n) { runCollection(n); },
+  sendRawConsole: function() { sendRawConsoleRequest(document.getElementById('rawMethodInput').value, document.getElementById('rawParamsInput').value); },
+  listenToolsChanged: function() { startListen(['notifications/tools/list_changed']); }
 };
 
 var INPUT_ACTIONS = {
@@ -77,6 +85,7 @@ var CHANGE_ACTIONS = {
   onIntervalChange: function() { onIntervalChange(); },
   onSlowChange: function() { onSlowChange(); },
   onAuthModeChange: function() { onAuthModeChange(); },
+  switchEnvironment: function(el) { switchEnvironment(el.value); },
   saveFormDraft: function(el) { saveFormDraft(el.getAttribute('data-key'), parseInt(el.getAttribute('data-idx'), 10)); }
 };
 
@@ -99,10 +108,17 @@ function onDelegatedChange(ev) {
   if (fn) fn(el, ev);
 }
 
+function handleCollectionReorderKey(ev) {
+  if (!ev.altKey || (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown')) return;
+  if (moveCollectionByTarget(ev.target, ev.key === 'ArrowUp' ? -1 : 1) && state.activeTab === 'collections') renderTab();
+}
+
 function onDelegatedKeydown(ev) {
   if (ev.target && ev.target.getAttribute && ev.target.getAttribute('data-keydown') === 'connectOnEnter' && ev.key === 'Enter') {
     handleConnect();
+    return;
   }
+  handleCollectionReorderKey(ev);
 }
 
 function onDelegatedOver(ev) {

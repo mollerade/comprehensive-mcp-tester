@@ -8,7 +8,13 @@ var state = {
   servers: [], activeServerId: null, serverInfo: null,
   drafts: {}, filters: { tools: '', resources: '', prompts: '' },
   dismissedHints: {},
-  running: {},          // draft key → { controller, body, btn, label } while a call is in flight
+  // Log replays, by the seq of the entry replayed: the last result and an open editor's text
+  replayResults: {}, replayEditing: {}, includeSecretsOnce: false,
+  vars: { activeEnv: 'default', environments: [{ name: 'default', vars: [] }], secrets: {} },
+  collections: [], runner: null,
+  pendingInputRequest: null, notifications: [], tasks: {}, progress: {}, consoleLast: null, rugPullWarnings: [],
+  agent: { autoApprove: {}, stopped: false },
+  running: {},         // draft key → { controller, body, btn, label } while a call is in flight
   // Compliance tab: the last report ({ summary, report, markdown, target, at }) and the run in flight
   compliance: { running: false, controller: null, target: null, startedAt: null, result: null, error: null, showQuiet: false }
 };
@@ -56,7 +62,7 @@ var MODERN_VERSIONS = ['2026-07-28'];
 var LEGACY_VERSION = '2025-11-25';
 var MODERN_ERROR_CODES = [-32020, -32021, -32022];   // HeaderMismatch, MissingRequiredClientCapability, UnsupportedProtocolVersion
 var MCP_META = 'io.modelcontextprotocol/';
-var CLIENT_INFO = { name: 'MCP Tester', version: '0.0.10' };
+var CLIENT_INFO = { name: 'MCP Tester', version: '0.0.12' };
 var THEMES = ['system', 'light', 'dark'];
 var editingServerIdx = -1;
 

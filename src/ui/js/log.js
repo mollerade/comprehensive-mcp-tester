@@ -53,6 +53,7 @@ function addLog(dir, method, detail, httpStatus, respHeaders, res) {
 
 function clearLog() {
   state.log = [];
+  state.replayResults = {}; state.replayEditing = {};
   updateBadges();
   if (state.activeTab === 'log') renderTab();
 }

@@ -5,7 +5,10 @@ if (location.pathname === '/oauth/callback' && !isRedirectCallback()) {
   finishOAuthPopup();
 } else {
   loadServers();
+  loadVarsStore();
+  loadCollections();
   restoreCurrent();
+  updateEnvStatusPill();
   renderThemeBtn();
   renderAuthBadge();
   document.getElementById('urlInput').addEventListener('input', renderSaveBtn);

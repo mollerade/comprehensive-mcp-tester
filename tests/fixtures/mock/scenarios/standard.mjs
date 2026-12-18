@@ -135,4 +135,41 @@ export const STANDARD = [
   { name: 'custom-credentials', protocol: 'legacy', auth: { hint: true, issuerPath: '/as-custom-credentials', tokenPath: '/token-custom' },
     description: 'Client credentials with non-standard field names: profileID / secret (bank-profile / bank-secret) at /token-custom',
     handler: (ctx) => serveLegacy(ctx) },
+  { name: 'mrtr', protocol: 'modern',
+    description: 'Modern server whose tools/call asks for input_required once and completes on retry with inputResponses',
+    handler: (ctx) => {
+      if (ctx.body.method === 'tools/call' && !(ctx.body.params && ctx.body.params.inputResponses)) {
+        return ctx.reply(200, { jsonrpc: '2.0', id: ctx.body.id, result: { resultType: 'input_required', inputRequests: [{ id: 'confirm', prompt: 'Proceed?' }] } });
+      }
+      return serveModern(ctx);
+    } },
+  { name: 'listen', protocol: 'modern',
+    description: 'Modern server that sends notifications/tools/list_changed on subscriptions/listen',
+    handler: (ctx) => {
+      if (ctx.body.method === 'subscriptions/listen') {
+        ctx.res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        const ev1 = { jsonrpc: '2.0', method: 'notifications/tools/list_changed', params: { 'io.modelcontextprotocol/subscriptionId': 'sub-1' } };
+        const ev2 = { jsonrpc: '2.0', id: ctx.body.id, result: { resultType: 'completed', subscriptionId: 'sub-1' } };
+        return ctx.res.end('event: message\ndata: ' + JSON.stringify(ev1) + '\n\nevent: message\ndata: ' + JSON.stringify(ev2) + '\n\n');
+      }
+      return serveModern(ctx);
+    } },
+  { name: 'tasks', protocol: 'modern',
+    description: 'Modern server whose tools/call returns a working task and progress, completing on tasks/get',
+    handler: (ctx) => {
+      if (ctx.body.method === 'tools/call') {
+        const tok = ctx.body.params && ctx.body.params._meta && ctx.body.params._meta.progressToken;
+        const taskRes = { jsonrpc: '2.0', id: ctx.body.id, result: { resultType: 'task', task: { taskId: 'task-1', status: 'working' } } };
+        if (tok) {
+          ctx.res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+          const prog = { jsonrpc: '2.0', method: 'notifications/progress', params: { progressToken: tok, progress: 50, total: 100 } };
+          return ctx.res.end('event: message\ndata: ' + JSON.stringify(prog) + '\n\nevent: message\ndata: ' + JSON.stringify(taskRes) + '\n\n');
+        }
+        return ctx.reply(200, taskRes);
+      }
+      if (ctx.body.method === 'tasks/get') {
+        return ctx.reply(200, { jsonrpc: '2.0', id: ctx.body.id, result: { resultType: 'completed', taskId: 'task-1', status: 'completed', result: { ok: true } } });
+      }
+      return serveModern(ctx);
+    } },
 ];

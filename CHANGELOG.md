@@ -6,6 +6,48 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 ## [Unreleased]
 
+## [0.0.12] - 2026-12-18
+
+### Added
+
+- **Multi-round tool requests (MRTR)** (`src/ui/js/protocol.js`): handle `resultType: "input_required"`, collect `inputResponses`, and retry with mock scenario `/scenario/mrtr/mcp` ([#111](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/111)).
+- **`subscriptions/listen`** (`src/ui/js/protocol.js`): per-type opt-in, `io.modelcontextprotocol/subscriptionId` tracking, notifications panel, and automatic `tools/list_changed` refresh ([#112](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/112)).
+- **Tasks & progress**: `tasks/get` task viewer and `notifications/progress` tracking by `progressToken` ([#113](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/113)).
+- **Console, templates & completion**: `resources/templates/list`, `completion/complete`, and raw JSON-RPC request console ([#114](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/114)).
+- **Headless CI compliance gate**: `--baseline`, `--junit-out`, and `--spec-version` flags on `scripts/compliance.mjs`, plus `.github/actions/compliance/action.yml` ([#115](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/115)).
+- **Tool-description security & rug-pull detection**: `MCP-TRUST-001` rule (`src/core/compliance/rules/trust.js`) and per-server description hash comparison across connections ([#116](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/116)).
+- **Redacted session audit log**: `exportAuditLog()` exporting Log and exchanges with credentials and secret variables redacted ([#119](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/119)).
+- **Server Card & registry `server.json` validators**: `validateServerCard()` and `validateRegistryServer()` flagging missing required fields ([#121](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/121)).
+- **Corporate HTTP proxy & custom CA**: `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` and `MCP_TESTER_CA_CERT` support in `src/hosts/guarded-fetch.js` ([#118](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/118)).
+- **Enterprise-managed authorization (ID-JAG) & experimental DPoP**: `exchangeIdJagToken()` and `createDpopProof()` traced in `auth.trace` ([#117](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/117)).
+- **Docker image**: Multi-stage non-root `Dockerfile` and `.dockerignore` for the Node host ([#24](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/24)).
+- **Docker GHCR workflow**: Multi-arch (`linux/amd64`, `linux/arm64`) release-tag workflow with smoke gate, vulnerability gate, SBOM, and SLSA provenance attestations ([#25](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/25)).
+- **Agent playground & evaluation**: `/llm` loopback-guarded route (`src/core/llm.js`), Ollama/LM Studio detection, tool-calling loop with read-only/destructive approval gates, and repeat/A-B eval (`src/ui/js/agent.js`, [#30](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/30), [#31](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/31), [#32](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/32), [#33](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/33), [#34](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/34)).
+- **Local stdio bridge**: Opt-in local Node stdio JSON-RPC bridge (`src/hosts/stdio-bridge.js`, ADR 0003 amendment, [#120](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/120)).
+- **Desktop host & signing workflows**: Desktop loopback adapter (`src/hosts/desktop.js`, `docs/adr/0001-desktop-shell.md`) and macOS/Windows signing workflow (`.github/workflows/desktop.yml`, [#26](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/26), [#27](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/27), [#28](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/28), [#29](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/29)).
+
+## [0.0.11] - 2026-12-17
+
+### Added
+
+- **Variables & environments** with in-memory secrets (`src/ui/js/vars.js`): `{{var}}` substitution in URL, headers, and JSON bodies, built-ins `{{$uuid}}` and `{{$timestamp}}`, `\{{literal}}` escaping, undefined-variable send blocking, and secret redaction in Log and cURL ([#20](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/20)).
+- **Collections** (`src/ui/js/collections.js`, `docs/collection.schema.json`): save, keyboard-reorder (`Alt+ArrowUp`/`ArrowDown`), export without secrets (`schemaVersion: 1`), and schema-validated import with newer-version warning ([#21](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/21)).
+- **Collection runner** (`src/ui/js/runner.js`): sequential execution, declarative assertions (`status`, `kind`, `duration_lt`, `path_equals`, `path_contains`), stop-on-first-failure, in-flight cancellation, and JUnit XML export ([#22](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/22)).
+- **Edit & replay** on any logged request: edit the JSON body and send it again, with a fresh JSON-RPC id ([#17](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/17)).
+- A replay now shows its result in the opened Log entry, compared with the original response: status, time change, and the changed lines side by side.
+- An **Include secrets in the next copy** switch next to Copy cURL and Copy PowerShell. Copies use `$MCP_TOKEN` / `$MCP_API_KEY` placeholders unless it is on, and it turns itself off after one copy ([#18](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/18)).
+- **Download JUnit** in the Compliance tab, `junit` in the `/compliance` response, and `--junit` in `npm run compliance`.
+
+### Fixed
+
+- The Flow tab drew a normal fallback from `server/discover` to `initialize` as a failure, and marked the later steps as not reached. The refused probe is now drawn as a dashed "refused, fell back" step, and the Mermaid export says the same.
+- Replay compared the request with the response, and the comparison was never shown. It now compares the original response with the replay's.
+- Copy cURL could send the session header twice (`Mcp-Session-Id` and `mcp-session-id`), so the copied command failed with "Session not found". It now carries the live session and protocol version once.
+
+### Security
+
+- The Log stored and showed request headers in full, including `Authorization` and API-key headers, since 0.0.6. Credential headers are now redacted in the Log; Copy cURL still uses placeholders or, when asked, your live credentials.
+
 ## [0.0.10] - 2026-12-16
 
 ### Added
@@ -185,7 +227,9 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 - First release: one codebase served as a Cloudflare Worker and a local Node server, with the MCP proxy core, the single-file UI, diagnostics and the health monitor.
 
-[Unreleased]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.10...HEAD
+[Unreleased]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.12...HEAD
+[0.0.12]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.11...v0.0.12
+[0.0.11]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.10...v0.0.11
 [0.0.10]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.9...v0.0.10
 [0.0.9]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.8...v0.0.9
 [0.0.8]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.7...v0.0.8

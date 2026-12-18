@@ -2,6 +2,7 @@
  * Shared route table for both the Node server and the Cloudflare Worker.
  */
 import { proxyMcp } from './proxy.js';
+import { proxyLlm } from './llm.js';
 import { runComplianceCheck } from './compliance/run.js';
 import { CALLBACK_PATH, CLIENT_METADATA_PATH } from './oauth-client.js';
 
@@ -10,6 +11,7 @@ export const HEALTHZ_PATH = '/healthz';
 export const POST_ROUTE_TABLE = {
   '/proxy': proxyMcp,
   '/compliance': runComplianceCheck,
+  '/llm': proxyLlm,
 };
 
 const GET_ROUTE_KINDS = {

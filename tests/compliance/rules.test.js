@@ -13,6 +13,7 @@ import { startMock } from '../fixtures/mock-mcp-server.mjs';
 import { collectCompliance, parseEventStream } from '../../src/core/compliance/collect.js';
 import { runCompliance } from '../../src/core/compliance/engine.js';
 import { COMPLIANCE_CATALOGUE } from '../../src/core/compliance/catalogue.js';
+import { validateServerCard, validateRegistryServer } from '../../src/core/compliance/rules/trust.js';
 import { schemaProblems } from '../../src/core/compliance/rules/json-schema.js';
 import { cliEnv } from '../../scripts/compliance.mjs';
 import { complianceSend } from '../../src/core/compliance/run.js';
@@ -58,6 +59,7 @@ const FEATURE_VIOLATIONS = [
   ['MCP-TOOL-002', 'duplicate-tool-names', ['MCP-TOOL-002:warn']],
   ['MCP-TOOL-003', 'bad-input-schema', ['MCP-TOOL-001:fail', 'MCP-TOOL-003:fail']],   // its type is not "object" either
   ['MCP-TOOL-004', 'bad-mcp-header', ['MCP-TOOL-004:fail']],
+  ['MCP-TRUST-001', 'hidden-instruction', ['MCP-TRUST-001:warn']],
   ['MCP-TOOL-005', 'shuffled-tools', ['MCP-TOOL-005:warn']],
   ['MCP-RES-001', 'bad-resource', ['MCP-RES-001:fail']],
   ['MCP-PROMPT-001', 'bad-prompt', ['MCP-PROMPT-001:fail']],
@@ -166,6 +168,14 @@ test('AC-SPEC-RPC-06: npm run compliance prints the report and fails on a failin
   assert.equal((await cli('http://127.0.0.1:1/mcp')).status, 1, 'no answer is a failure');
 });
 
+test('AC-SPEC-JUNIT-03: npm run compliance -- --junit prints JUnit XML for CI', async () => {
+  const bad = await cli(mock.base + scenario('id-mismatch'), '--junit');
+  assert.equal(bad.status, 1, 'the exit code still reports the verdict');
+  assert.match(bad.stdout, /^<\?xml version="1\.0"/);
+  assert.match(bad.stdout, /<testcase [^>]*MCP-RPC-002[\s\S]*?<failure/);
+  assert.equal((await cli(mock.base + '/mcp', '--json', '--junit')).status, 2, 'one output format at a time');
+});
+
 test('AC-SPEC-TOOLS-01: each capability, tools, resources, prompts and paging rule is broken by its scenario', async () => {
   await assertViolations(FEATURE_VIOLATIONS);
 });
@@ -256,4 +266,20 @@ test('AC-SPEC-AUTH-04: discovery follows the spec order and sends no credentials
   assert.equal(ctx.auth.prm.found, null);
   const r = runCompliance(COMPLIANCE_CATALOGUE, ctx).results.find((x) => x.id === 'MCP-AUTH-003');
   assert.match(r.message, /no protected resource metadata at: https:\/\/mcp\.example\/prm → HTTP 404/);
+});
+
+test('AC-TRUST-LINT-01: Hidden instruction flagged', async () => {
+  const { report } = await grade(scenario('hidden-instruction'));
+  const hit = report.results.find((r) => r.id === 'MCP-TRUST-001');
+  assert.equal(hit.status, 'warn');
+  assert.match(hit.message, /poisoned_tool/);
+});
+
+test('AC-DISC-CARDS-01: Broken card flagged', () => {
+  const cardErrs = validateServerCard({ serverInfo: { name: 'x' } });
+  assert.match(cardErrs[0], /transport/);
+  const regErrs = validateRegistryServer({ name: 'x' });
+  assert.match(regErrs[0], /version/);
+  assert.deepEqual(validateServerCard({ serverInfo: { name: 'x' }, transport: { type: 'streamable-http' } }), []);
+  assert.deepEqual(validateRegistryServer({ name: 'x', version: '1.0.0' }), []);
 });

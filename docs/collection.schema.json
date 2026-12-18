@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MCP Tester Collection",
+  "type": "object",
+  "required": ["schemaVersion", "name", "requests"],
+  "additionalProperties": true,
+  "properties": {
+    "schemaVersion": { "type": "integer", "minimum": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "requests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "method"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string", "minLength": 1 },
+          "method": { "type": "string", "minLength": 1 },
+          "params": { "type": "object" },
+          "headers": { "type": "object" },
+          "assertions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["type"],
+              "properties": {
+                "type": { "type": "string", "enum": ["status", "kind", "duration_lt", "path_equals", "path_contains"] },
+                "path": { "type": "string" },
+                "value": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
