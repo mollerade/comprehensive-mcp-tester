@@ -74,16 +74,30 @@ function copyComplianceMarkdown() {
   if (r) copyText(r.markdown);
 }
 
+function complianceFileName(r, ext) {
+  return 'mcp-compliance-' + new Date(r.at).toISOString().replace(/[:.]/g, '-').slice(0, 19) + '.' + ext;
+}
+
+function saveComplianceFile(text, type, name) {
+  var blob = new Blob([text], { type: type });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(function() { URL.revokeObjectURL(a.href); }, 1000);
+}
+
 function downloadComplianceJson() {
   var r = state.compliance.result;
   if (!r) return;
-  var blob = new Blob([JSON.stringify({ target: r.target, generated: new Date(r.at).toISOString(), summary: r.summary, report: r.report }, null, 2)],
-                      { type: 'application/json' });
-  var a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'mcp-compliance-' + new Date(r.at).toISOString().replace(/[:.]/g, '-').slice(0, 19) + '.json';
-  document.body.appendChild(a); a.click(); document.body.removeChild(a);
-  setTimeout(function() { URL.revokeObjectURL(a.href); }, 1000);
+  saveComplianceFile(JSON.stringify({ target: r.target, generated: new Date(r.at).toISOString(), summary: r.summary, report: r.report }, null, 2),
+                     'application/json', complianceFileName(r, 'json'));
+}
+
+/* JUnit XML, one test case per rule: CI systems show it as a test report */
+function downloadComplianceJunit() {
+  var r = state.compliance.result;
+  if (r && r.junit) saveComplianceFile(r.junit, 'application/xml', complianceFileName(r, 'xml'));
 }
 
 function updateComplianceBadge() {

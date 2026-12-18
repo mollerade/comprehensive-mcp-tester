@@ -23,13 +23,13 @@ Feature: Diagnostics replay any logged request, with edit and diff (#17)
   Scenario: Diff view
     Given a replay against /slow of a request that first ran against /mcp
     When the replay finishes
-    Then a diff shows status, duration change in ms and any body differences
+    Then the opened Log entry shows the HTTP status, the change in ms and whether the response changed, comparing with the original response, with the changed lines marked
 
   @AC-DIAG-REPLAY-05 @suite:e2e
   Scenario: Expired session handled
     Given a legacy request whose session the mock has terminated
     When the user replays it
-    Then the tester offers Reconnect and replay, and after accepting the replay succeeds on a new session
+    Then the tester reconnects on its own, as it does for any call, the replay succeeds on a new session, and the result says so
 
   @AC-DIAG-REPLAY-06 @suite:e2e
   Scenario: Auth requests cannot be replayed

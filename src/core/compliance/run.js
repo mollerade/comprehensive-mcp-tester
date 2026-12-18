@@ -4,7 +4,7 @@
  * policy, redirect checks and Accept repair apply exactly as for /proxy.
  *
  *   input  { url, headers? }      headers: credentials for the server, as the UI sends them to /proxy
- *   output { status, json }       json: { summary, report, markdown } or { error, hint? }
+ *   output { status, json }       json: { summary, report, markdown, junit } or { error, hint? }
  *
  * `env` is proxyMcp's env (fetch, allowTargets, allowAnyPublic, colo) plus an
  * optional `signal`: once it aborts, the remaining probes are not sent, and the
@@ -15,7 +15,7 @@ import { checkTarget } from '../target-policy.js';
 import { collectCompliance } from './collect.js';
 import { runCompliance } from './engine.js';
 import { COMPLIANCE_CATALOGUE } from './catalogue.js';
-import { complianceSummary, complianceMarkdown } from './report.js';
+import { complianceSummary, complianceMarkdown, complianceJunit } from './report.js';
 
 export const COMPLIANCE_PROBE_TIMEOUT_MS = 15000;
 
@@ -56,5 +56,6 @@ export async function runComplianceCheck(payload, env) {
   if (env.signal && env.signal.aborted) return { status: 499, json: { error: 'cancelled' } };
   const report = runCompliance(COMPLIANCE_CATALOGUE, ctx);
   const summary = complianceSummary(ctx);
-  return { status: 200, json: { summary, report, markdown: complianceMarkdown(summary, report, { signInHint: typeof payload.signInHint === 'string' ? payload.signInHint : undefined }) } };
+  const signInHint = typeof payload.signInHint === 'string' ? payload.signInHint : undefined;
+  return { status: 200, json: { summary, report, markdown: complianceMarkdown(summary, report, { signInHint }), junit: complianceJunit(summary, report) } };
 }

@@ -1,6 +1,6 @@
 # Roadmap
 
-What MCP Tester is building next, in the agreed order. Items 1 to 3 have shipped; the rest are planned, in the order of the table. Items 9 to 14 were added from the audit in the [implementation plan](docs/PLAN.md), which also lists every release's issues ([release train](docs/PLAN.md#d0-release-train)). Each planned item is an epic with its own issues and acceptance criteria; the issues are tracked in the [sebastienrousseau/comprehensive-mcp-tester](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues) fork, and every criterion becomes a regression test before its issue closes (see [`CONTRIBUTING.md`](CONTRIBUTING.md#acceptance-criteria-and-regression-tests)). How each item gets built, the audit behind it, and where to resume are in the [implementation plan](docs/PLAN.md).
+What MCP Tester is building next, in the agreed order. Items 1 to 4, 9 and 10 have shipped and item 5 is in progress; the rest are planned, in the order of the table. Items 9 to 14 were added from the audit in the [implementation plan](docs/PLAN.md), which also lists every release's issues ([release train](docs/PLAN.md#d0-release-train)). Each planned item is an epic with its own issues and acceptance criteria; the issues are tracked in the [sebastienrousseau/comprehensive-mcp-tester](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues) fork, and every criterion becomes a regression test before its issue closes (see [`CONTRIBUTING.md`](CONTRIBUTING.md#acceptance-criteria-and-regression-tests)). How each item gets built, the audit behind it, and where to resume are in the [implementation plan](docs/PLAN.md).
 
 Milestone versions below are the fork's plan for when each item lands, one theme per +0.0.1 release; each is a [GitHub milestone](https://github.com/sebastienrousseau/comprehensive-mcp-tester/milestones) with its story and exit criteria. They are targets, not promises. The first release is 0.0.1; the 0.8.0 to 0.10.0 shown for items 1 to 3 are pre-release numbers from before releases started, never tagged.
 
@@ -9,10 +9,10 @@ Milestone versions below are the fork's plan for when each item lands, one theme
 | 1 | Repository and shared core | Shipped | - | 0.8.0 |
 | 2 | Both protocol eras: 2026-07-28 stateless and the `initialize` handshake | Shipped | - | 0.9.0 |
 | 3 | Authentication | Shipped | - | 0.10.0 |
-| 9 | Stabilisation and security: safe proxy, correct client, safe to share, operable | Planned | [#81](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/81) | 0.0.2 to 0.0.5 |
-| 4 | Spec compliance check | In progress | [#8](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/8) | 0.0.6 to 0.0.7 |
+| ~~9~~ | ~~Stabilisation and security: safe proxy, correct client, safe to share, operable~~ | **Shipped** | [#81](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/81) | 0.0.2 to 0.0.5 |
+| ~~4~~ | ~~Spec compliance check~~ | **Shipped** | [#8](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/8) | 0.0.6 to 0.0.7 |
 | ~~10~~ | ~~Maintainable client~~ | **Shipped** | - | ~~0.0.8~~ |
-| 5 | Log-driven hints, flow diagram, replay, cURL, variables, collections | Planned | [#19](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/19) | 0.0.9 to 0.0.11 |
+| ~~5~~ | ~~Log-driven hints, flow diagram, replay, cURL, variables, collections~~ | **Shipped** | [#19](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/19) | ~~0.0.9 to 0.0.11~~ |
 | 11 | Protocol 2026-07-28 completeness | Planned | [#110](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/110) | 0.0.12 |
 | 12 | Compliance checks in CI | Planned | [#115](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/115) | 0.0.13 |
 | 13 | Trust checks for tool descriptions | Planned | [#116](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/116) | 0.0.14 |
@@ -44,7 +44,7 @@ Per spec 2026-07-28, in `src/ui/js/auth.js`:
 
 Not done yet, and planned for 0.0.7 with item 4: refresh-token use ([#44](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/44)) and automatic step-up on 403 `insufficient_scope` ([#45](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/45); today it is detected and shown, and you sign in again by hand). Also not done: `offline_access` and `private_key_jwt`.
 
-## 4. Spec compliance check (in progress)
+## 4. Spec compliance check (shipped, 0.0.6 to 0.0.7)
 
 Rule-based pass / warn / fail checks, keyed to the protocol version the server claims, each citing the spec section it enforces and each with a matching failure mode in the mock server. Examples: `resultType` on every result; `ttlMs` and `cacheScope` on list results; a bogus version answered with 400, -32022 and a `supported` list; an unknown method answered with 404 and -32601; deterministic `tools/list` order; tool schemas that are valid JSON Schema 2020-12 with resolvable `$ref`s; valid `x-mcp-header` annotations; `serverInfo` in the result `_meta`; deprecated features still advertised (Roots, Sampling, Logging, HTTP+SSE).
 
@@ -56,7 +56,7 @@ Rule-based pass / warn / fail checks, keyed to the protocol version the server c
 | [#12](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/12) | Authorization rules built on the OAuth discovery trace | Open |
 | [#13](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/13) | Report panel with evidence, cancel, and JSON / Markdown export | Open |
 
-## 5. Log-driven hints and workflow (planned)
+## 5. Log-driven hints and workflow (in progress)
 
 Rules first, not AI:
 
@@ -82,7 +82,7 @@ A desktop adapter, preferring Tauri or a small single binary over Electron, deci
 
 An OpenAI-compatible endpoint (Ollama on port 11434, LM Studio on 1234) acting as an MCP host, framed as a test of tool-description quality with small (around 8B) models. It belongs mainly in the local build. Issues: local model connection [#31](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/31) (needs an ADR), the chat loop [#32](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/32), an approval gate for model-initiated tool calls [#33](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/33), and description evaluation with repeat runs and A/B comparison [#34](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/34).
 
-## 9. Stabilisation and security (planned, 0.0.2 to 0.0.5)
+## 9. Stabilisation and security (shipped, 0.0.2 to 0.0.5)
 
 Four releases that make what exists correct, bounded and safe before new features land, from the 2026-09-30 audit ([`docs/PLAN.md`](docs/PLAN.md), Part C): **0.0.2 safe proxy** (streamed and capped responses, SSE answers returned on arrival, safe retries, cancellation, input validation, an explicit target policy and operator configuration), **0.0.3 correct client** (SSE parsing, pagination, capability gating, legacy sessions, a non-overlapping monitor, a fast Log, a version picker), **0.0.4 safe to share** (credentials and headers kept with their server and out of logs, shared security headers, no third-party fonts, pinned tooling) and **0.0.5 operable** (structured logs, `/healthz`, graceful shutdown, clear errors, an operations guide). Epic [#81](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/81).
 

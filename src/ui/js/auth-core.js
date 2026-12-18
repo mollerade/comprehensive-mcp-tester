@@ -83,6 +83,35 @@ function redact(o) {
   return out;
 }
 
+/* ── Request headers in the Log: credentials are shown as their length, never their value ── */
+var SECRET_HEADER_NAMES = ['authorization', 'proxy-authorization', 'cookie', 'x-api-key', 'api-key'];
+
+function isSecretHeader(name) {
+  var n = String(name || '').toLowerCase();
+  if (SECRET_HEADER_NAMES.indexOf(n) !== -1) return true;
+  if (auth.apiKeyName && n === String(auth.apiKeyName).toLowerCase()) return true;
+  return /token|secret|password|api[-_]?key/.test(n);
+}
+
+function redactHeaderValue(value) {
+  var s = String(value == null ? '' : value);
+  var scheme = /^(Bearer|Basic|DPoP)\s+/i.exec(s);
+  var prefix = scheme ? scheme[0] : '';
+  return prefix + '[redacted, ' + (s.length - prefix.length) + ' chars]';
+}
+
+function isRedactedHeaderValue(value) {
+  return /\[redacted, \d+ chars\]$/.test(String(value == null ? '' : value));
+}
+
+function logSafeHeaders(headers) {
+  var out = {};
+  for (var k in headers) {
+    if (Object.prototype.hasOwnProperty.call(headers, k)) out[k] = isSecretHeader(k) ? redactHeaderValue(headers[k]) : headers[k];
+  }
+  return out;
+}
+
 function formEncode(obj) {
   var parts = [];
   for (var k in obj) {
