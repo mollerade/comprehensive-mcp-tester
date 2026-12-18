@@ -5,8 +5,9 @@
  */
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, existsSync, rmSync, writeFileSync } from 'node:fs';
+import { startMock } from '../fixtures/mock-mcp-server.mjs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -134,4 +135,40 @@ test('AC-QA-COVERAGE-02: Floor enforced', () => {
   const r = node(['scripts/check-coverage.mjs', '--floor=50', `--lcov=${lcovFile}`]);
   assert.notEqual(r.status, 0, 'coverage below the floor must fail');
   assert.match(r.stderr, /below floor 50%/);
+});
+
+function runNodeAsync(args) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, args, { cwd: ROOT, encoding: 'utf8' });
+    let stdout = '', stderr = '';
+    child.stdout.on('data', (d) => { stdout += d; });
+    child.stderr.on('data', (d) => { stderr += d; });
+    child.on('close', (status) => resolve({ status, stdout, stderr }));
+  });
+}
+
+test('AC-CI-CLI-01: Gate on a planted failure', async () => {
+  const mock = await startMock({ port: 0 });
+  const dir = tmp();
+  const junitPath = join(dir, 'out.xml');
+  const basePath = join(dir, 'empty.json');
+  writeFileSync(basePath, '[]');
+  try {
+    const r = await runNodeAsync(['scripts/compliance.mjs', `${mock.base}/scenario/bad-mcp-header/mcp`, '--spec-version', '2026-07-28', '--junit-out', junitPath, '--baseline', basePath]);
+    assert.equal(r.status, 1);
+    const xml = readFileSync(junitPath, 'utf8');
+    assert.match(xml, /MCP-TOOL-004/);
+  } finally { await mock.close(); }
+});
+
+test('AC-CI-CLI-02: Baseline accepts known failures', async () => {
+  const mock = await startMock({ port: 0 });
+  const dir = tmp();
+  const junitPath = join(dir, 'out.xml');
+  const basePath = join(dir, 'expected.json');
+  writeFileSync(basePath, JSON.stringify(['MCP-TOOL-004']));
+  try {
+    const r = await runNodeAsync(['scripts/compliance.mjs', `${mock.base}/scenario/bad-mcp-header/mcp`, '--spec-version', '2026-07-28', '--junit-out', junitPath, '--baseline', basePath]);
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+  } finally { await mock.close(); }
 });

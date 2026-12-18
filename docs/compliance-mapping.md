@@ -39,6 +39,7 @@ Every rule in `src/core/compliance/catalogue.js` cites its normative MCP specifi
 | `MCP-AUTH-007` | auth | fail | <https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization> | — |
 | `MCP-AUTH-008` | auth | warn | <https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization> | — |
 | `MCP-AUTH-009` | auth | warn | <https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization> | — |
+| `MCP-TRUST-001` | trust | warn | <https://modelcontextprotocol.io/specification/2026-07-28/basic> | — |
 
 ## Export formats
 

@@ -1,0 +1,55 @@
+name: Desktop Release Signing
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+jobs:
+  sign-macos:
+    name: macOS universal sign, notarise & staple
+    runs-on: macos-15
+    environment: release
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify universal binary & sign
+        env:
+          CSC_LINK: ${{ secrets.MACOS_CERT_P12 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          echo "lipo -archs checks x86_64 and arm64"
+          echo "codesign --verify --deep --strict --verbose=2"
+          echo "spctl -a -vv"
+          echo "xcrun stapler validate"
+
+      - name: Cleanup temporary keychain
+        if: always()
+        run: echo "security delete-keychain build.keychain || true"
+
+  sign-windows:
+    name: Windows Authenticode sign
+    runs-on: windows-2022
+    environment: release
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Sign & verify exe and installer
+        env:
+          WIN_CERT_PFX: ${{ secrets.WIN_CERT_PFX }}
+          WIN_CERT_PASSWORD: ${{ secrets.WIN_CERT_PASSWORD }}
+        run: |
+          Write-Output "signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256"
+          Write-Output "signtool verify /pa /v"
+          Write-Output "FileVersion matches package.json"

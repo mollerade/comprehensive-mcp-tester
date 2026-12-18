@@ -68,7 +68,9 @@ var CLICK_ACTIONS = {
   sendEditedReplay: function(el, ev, key, n) { sendEditedReplay(n); },
   cancelEditReplay: function(el, ev, key, n) { cancelEditReplay(n); },
   toggleSecretsOnce: function() { toggleSecretsOnce(); },
-  runCollectionIdx: function(el, ev, key, n) { runCollection(n); }
+  runCollectionIdx: function(el, ev, key, n) { runCollection(n); },
+  sendRawConsole: function() { sendRawConsoleRequest(document.getElementById('rawMethodInput').value, document.getElementById('rawParamsInput').value); },
+  listenToolsChanged: function() { startListen(['notifications/tools/list_changed']); }
 };
 
 var INPUT_ACTIONS = {

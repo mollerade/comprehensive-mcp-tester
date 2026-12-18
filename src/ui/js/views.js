@@ -22,6 +22,7 @@ function renderSpecialTab(ct) {
   if (state.activeTab === 'log') { ct.innerHTML = renderLog(); return true; }
   if (state.activeTab === 'flow') { ct.innerHTML = renderFlowTab(); return true; }
   if (state.activeTab === 'collections') { ct.innerHTML = renderCollectionsTab(); return true; }
+  if (state.activeTab === 'console') { ct.innerHTML = renderConsoleTab(); return true; }
   if (state.activeTab === 'diag') { updateDiagnosticsTab(ct); return true; }
   if (state.activeTab === 'compliance') { ct.innerHTML = renderCompliance(); return true; }
   return false;

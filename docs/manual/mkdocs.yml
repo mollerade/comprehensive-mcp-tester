@@ -75,6 +75,7 @@ nav:
       - "0007 Lint gate": docs/adr/0007-lint-gate.md
       - "0008 System fonts": docs/adr/0008-system-fonts-no-external-origins.md
       - "0009 Compliance on host": docs/adr/0009-compliance-grading-on-host.md
+      - "0001 Desktop shell": docs/adr/0001-desktop-shell.md
   - Contributing:
       - Development: DEVELOPMENT.md
       - Contributing: CONTRIBUTING.md

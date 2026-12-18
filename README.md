@@ -87,6 +87,13 @@ mcp-tester              # http://127.0.0.1:8787
 make uninstall
 ```
 
+**With Docker** (non-root local server):
+
+```sh
+docker build -t mcp-tester .
+docker run --rm -p 8787:8787 mcp-tester
+```
+
 The local server is the version to use inside company networks: nothing leaves your machine except the calls to the MCP server itself.
 
 ---
@@ -165,6 +172,12 @@ Every sign-in step appears in a trace (ok / warning / failed) and in the Log, be
 
 **Diagnostics.** The health monitor probes the server on an interval and records every call. The timeline uses three states (ok / slow / failed), with the failure kind in tooltips and the breakdown table; the latency chart breaks its line across failures so a lone success between failures still shows.
 
+**Spec compliance, trust & CI gating.** Run compliance checks in the UI or headlessly via `npm run compliance` (`--baseline`, `--junit-out`, `--spec-version`) and `.github/actions/compliance/action.yml`, including OWASP MCP Top 10 tool-description trust checks (`MCP-TRUST-001`), rug-pull hash comparison, and Server Card / `server.json` validators.
+
+**2026-07-28 completeness & workflow.** Supports MRTR (`input_required` / `inputResponses`), `subscriptions/listen`, `tasks/get` and `notifications/progress`, `resources/templates/list`, `completion/complete`, raw JSON-RPC console, `{{variables}}`, collections with JUnit runner, cURL/PowerShell export, and redacted session audit log export.
+
+**Agent playground & Enterprise auth.** Connect a local OpenAI-compatible model (Ollama or LM Studio) via `/llm` with read-only/destructive approval gates and description A/B evaluation, plus experimental ID-JAG and DPoP tracing in `auth.trace`.
+
 ---
 
 ## Configuration
@@ -178,6 +191,9 @@ Every sign-in step appears in a trace (ok / warning / failed) and in the Log, be
 | `ALLOWED_ORIGINS` | both | **Deprecated**: hostnames, matched on any scheme or port. Still honoured, with a warning, when `MCP_TESTER_ALLOWED_TARGETS` is unset. |
 | `PORT`, `HOST` | local | Defaults `8787`, `127.0.0.1`. |
 | `MCP_TESTER_ALLOWED_HOSTS` | local | Extra `Host` header values to accept when serving under a hostname. |
+| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | local | Corporate HTTP/HTTPS proxy routing and bypass list. |
+| `MCP_TESTER_CA_CERT` | local | Path to a custom PEM CA bundle for corporate TLS inspection. |
+| `MCP_TESTER_ENABLE_STDIO` | local | Set to `1` to enable the opt-in local stdio JSON-RPC bridge. |
 
 Every setting is validated: the local server refuses to start and names the bad variable, and the Worker answers `/proxy` with a JSON 500 naming it. On start, the local server prints what it binds to, the allowed targets and the limits. `mcp-tester --help` lists the settings.
 
@@ -206,7 +222,7 @@ The bundled mock server (`npm run mock`) is the example set. Point the tester at
 
 ## When not to use MCP Tester
 
-- **stdio servers.** A hosted or browser app can't spawn local processes, so only Streamable HTTP is supported.
+- **stdio servers on the Cloudflare Worker.** A hosted or browser app can't spawn local processes, so the Worker stays Streamable HTTP only (the local Node host offers an opt-in stdio bridge via `MCP_TESTER_ENABLE_STDIO=1`).
 - **The legacy two-endpoint HTTP+SSE transport.** It was removed because the tester was not a faithful client for it.
 - **Load or performance testing.** The health monitor measures availability and latency one request at a time; it does not generate load.
 - **General REST APIs.** The tester is MCP-shaped on purpose and is not a general HTTP client.
@@ -269,7 +285,7 @@ Report vulnerabilities according to [`SECURITY.md`](SECURITY.md).
 
 ## Stability guarantees
 
-MCP Tester is pre-1.0 (currently 0.0.11). Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 (0.0.1, 0.0.2, ...); any release may change the UI. The 0.8.0 to 0.10.0 mentioned elsewhere were pre-release numbers, never tagged or released.
+MCP Tester is pre-1.0 (currently 0.0.12). Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 (0.0.1, 0.0.2, ...); any release may change the UI. The 0.8.0 to 0.10.0 mentioned elsewhere were pre-release numbers, never tagged or released.
 
 **What counts as breaking.** A change is breaking when it changes what someone outside the UI relies on, even if no code signature moves:
 

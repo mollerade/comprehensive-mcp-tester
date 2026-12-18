@@ -17,6 +17,8 @@
  */
 import http from 'node:http';
 import https from 'node:https';
+import tls from 'node:tls';
+import { readFileSync } from 'node:fs';
 import dns from 'node:dns';
 import zlib from 'node:zlib';
 import { isListed, isReservedAddress, REFUSED_CODE } from '../core/target-policy.js';
@@ -47,9 +49,67 @@ function decode(buffer, encoding) {
   }
 }
 
-/** @param {{allow?: string[]}} [opts] the operator's target list */
+function shouldBypassProxy(hostname, noProxy) {
+  if (!noProxy) return false;
+  const h = String(hostname || '').toLowerCase();
+  return String(noProxy).split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
+    .some((p) => p === '*' || h === p || h.endsWith('.' + p.replace(/^\./, '')));
+}
+
+function envProxy() {
+  const e = process.env;
+  return e.HTTPS_PROXY || e.https_proxy || e.HTTP_PROXY || e.http_proxy || '';
+}
+
+function resolveProxyUrl(url, opts) {
+  const noProxy = opts.noProxy !== undefined ? opts.noProxy : (process.env.NO_PROXY || process.env.no_proxy || '');
+  if (shouldBypassProxy(url.hostname, noProxy)) return null;
+  const raw = opts.proxy !== undefined ? opts.proxy : envProxy();
+  return raw ? new URL(raw) : null;
+}
+
+function readCustomCa(opts) {
+  if (opts.ca) return opts.ca;
+  const p = process.env.MCP_TESTER_CA_CERT || process.env.NODE_EXTRA_CA_CERTS;
+  return p ? readFileSync(p) : undefined;
+}
+
+function requestViaHttpProxy(proxyUrl, url, reqOpts, body, onResponse, reject) {
+  const req = http.request({
+    hostname: proxyUrl.hostname,
+    port: proxyUrl.port || 80,
+    path: url.toString(),
+    method: reqOpts.method,
+    headers: Object.assign({}, reqOpts.headers, { host: url.host }),
+    signal: reqOpts.signal,
+  }, onResponse);
+  req.on('error', reject);
+  req.end(body || undefined);
+}
+
+function requestViaConnectTunnel(proxyUrl, url, reqOpts, body, onResponse, reject) {
+  const creq = http.request({
+    hostname: proxyUrl.hostname, port: proxyUrl.port || 80, method: 'CONNECT', path: url.host,
+  });
+  creq.on('connect', (res, socket) => {
+    if (res.statusCode < 200 || res.statusCode > 299) {
+      socket.destroy();
+      return reject(new Error('Proxy CONNECT failed: HTTP ' + res.statusCode));
+    }
+    const req = https.request(url, Object.assign({}, reqOpts, {
+      createConnection: () => tls.connect({ socket, servername: url.hostname, ca: reqOpts.ca }),
+    }), onResponse);
+    req.on('error', reject);
+    req.end(body || undefined);
+  });
+  creq.on('error', reject);
+  creq.end();
+}
+
+/** @param {{allow?: string[], proxy?: string, noProxy?: string, ca?: string|Buffer}} [opts] */
 export function createGuardedFetch(opts = {}) {
   const allow = opts.allow || [];
+  const ca = readCustomCa(opts);
   return function guardedFetch(input, init = {}) {
     const url = new URL(String(input));
     const method = String(init.method || 'GET').toUpperCase();
@@ -57,15 +117,11 @@ export function createGuardedFetch(opts = {}) {
     new Headers(init.headers || {}).forEach((v, k) => { headers[k] = v; });
     const body = init.body == null ? null : Buffer.from(String(init.body));
     if (body) headers['content-length'] = String(body.length);
-    const lib = url.protocol === 'https:' ? https : http;
+    const proxyUrl = resolveProxyUrl(url, opts);
+    const reqOpts = { method, headers, signal: init.signal, ca, lookup: isListed(url, allow) ? undefined : guardedLookup };
 
     return new Promise((resolve, reject) => {
-      const req = lib.request(url, {
-        method,
-        headers,
-        signal: init.signal,
-        lookup: isListed(url, allow) ? undefined : guardedLookup,
-      }, (res) => {
+      const onResponse = (res) => {
         const chunks = [];
         res.on('data', (c) => chunks.push(c));
         res.on('error', reject);
@@ -79,7 +135,11 @@ export function createGuardedFetch(opts = {}) {
             resolve(new Response(data, { status: res.statusCode, statusText: res.statusMessage, headers: out }));
           } catch (e) { reject(e); }
         });
-      });
+      };
+      if (proxyUrl && url.protocol === 'https:') return requestViaConnectTunnel(proxyUrl, url, reqOpts, body, onResponse, reject);
+      if (proxyUrl) return requestViaHttpProxy(proxyUrl, url, reqOpts, body, onResponse, reject);
+      const lib = url.protocol === 'https:' ? https : http;
+      const req = lib.request(url, reqOpts, onResponse);
       req.on('error', reject);
       req.end(body || undefined);
     });

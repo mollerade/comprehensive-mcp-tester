@@ -1,0 +1,29 @@
+name: 'MCP Tester Compliance Gate'
+description: 'Run MCP Tester compliance checks with optional JUnit report and failure baseline'
+inputs:
+  url:
+    description: 'Target MCP server URL'
+    required: true
+  spec-version:
+    description: 'MCP spec version to check'
+    required: false
+    default: '2026-07-28'
+  junit:
+    description: 'Output path for JUnit XML'
+    required: false
+    default: 'compliance-junit.xml'
+  baseline:
+    description: 'Path to JSON array of baselined rule IDs'
+    required: false
+    default: ''
+runs:
+  using: 'composite'
+  steps:
+    - name: Run compliance check
+      shell: bash
+      run: |
+        ARGS=("${{ inputs.url }}" "--spec-version" "${{ inputs.spec-version }}" "--junit-out" "${{ inputs.junit }}")
+        if [ -n "${{ inputs.baseline }}" ]; then
+          ARGS+=("--baseline" "${{ inputs.baseline }}")
+        fi
+        node "${{ github.action_path }}/../../../scripts/compliance.mjs" "${ARGS[@]}"

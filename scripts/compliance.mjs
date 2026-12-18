@@ -17,6 +17,7 @@
  * authorization discovery graded; --header with a token grades the rest.
  * Headers are sent to the target only, and never printed.
  */
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createGuardedFetch } from '../src/hosts/guarded-fetch.js';
 import { collectCompliance } from '../src/core/compliance/collect.js';
 import { runCompliance } from '../src/core/compliance/engine.js';
@@ -25,16 +26,22 @@ import { complianceSend } from '../src/core/compliance/run.js';
 import { complianceSummary, complianceMarkdown, complianceJunit } from '../src/core/compliance/report.js';
 import { isMain } from './is-main.mjs';
 
-const USAGE = 'usage: npm run compliance -- <server url> [--header "Name: value"]... [--json | --junit]';
+const USAGE = 'usage: npm run compliance -- <server url> [--header "Name: value"]... [--json | --junit] [--junit-out file] [--baseline file] [--spec-version ver]';
 const SIGN_IN_HINT = 'Grade the rest with --header "Authorization: Bearer <token>".';
 
-/** argv → { url, headers, json, junit } or { error } */
+/** argv → { url, headers, json, junit, junitOut, baseline, specVersion } or { error } */
 const FLAGS = { '--json': 'json', '--junit': 'junit' };
+const VALUE_OPTS = { '--junit-out': 'junitOut', '--baseline': 'baseline', '--spec-version': 'specVersion' };
 
 /** Reads one argument at argv[i] into out; returns the next index, or an error */
 function readArg(argv, i, out) {
   const a = argv[i];
   if (FLAGS[a]) { out[FLAGS[a]] = true; return { next: i + 1 }; }
+  if (VALUE_OPTS[a]) {
+    if (!argv[i + 1]) return { error: a + ' requires a value' };
+    out[VALUE_OPTS[a]] = argv[i + 1];
+    return { next: i + 2 };
+  }
   if (a === '--header') {
     const h = argv[i + 1] || '', colon = h.indexOf(':');
     if (colon < 1) return { error: 'a --header needs "Name: value"' };
@@ -46,7 +53,7 @@ function readArg(argv, i, out) {
 }
 
 export function parseArgs(argv) {
-  const out = { url: null, headers: {}, json: false, junit: false };
+  const out = { url: null, headers: {}, json: false, junit: false, junitOut: null, baseline: null, specVersion: null };
   for (let i = 0; i < argv.length;) {
     const step = readArg(argv, i, out);
     if (step.error) return { error: step.error };
@@ -71,14 +78,29 @@ export function formatReport(args, summary, report) {
   return complianceMarkdown(summary, report, { signInHint: SIGN_IN_HINT });
 }
 
+export function loadBaselineSet(path) {
+  if (!path) return new Set();
+  const raw = JSON.parse(readFileSync(path, 'utf8'));
+  const list = Array.isArray(raw) ? raw : (Array.isArray(raw.fail) ? raw.fail : []);
+  return new Set(list);
+}
+
+export function hasUnbaselinedFailure(report, baselineSet) {
+  if (report.verdict !== 'fail') return false;
+  const fails = (report.results || []).filter((r) => r.status === 'fail');
+  return fails.some((r) => !baselineSet.has(r.id));
+}
+
 async function main(argv) {
   const args = parseArgs(argv);
   if (args.error) { console.error(args.error + '\n' + USAGE); process.exitCode = 2; return; }
+  const baseline = loadBaselineSet(args.baseline);
   const ctx = await collectCompliance({ url: args.url, headers: args.headers, send: complianceSend(cliEnv(args.url)) });
   const report = runCompliance(COMPLIANCE_CATALOGUE, ctx);
   const summary = complianceSummary(ctx);
+  if (args.junitOut) writeFileSync(args.junitOut, complianceJunit(summary, report));
   process.stdout.write(formatReport(args, summary, report));
-  process.exitCode = report.verdict === 'fail' || !summary.graded ? 1 : 0;
+  process.exitCode = hasUnbaselinedFailure(report, baseline) || !summary.graded ? 1 : 0;
 }
 
 if (isMain(import.meta.url)) main(process.argv.slice(2));
