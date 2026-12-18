@@ -328,6 +328,23 @@
   .log-body-section { margin-bottom: 6px; }
   .log-body-label { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-muted); margin-bottom: 2px; }
   .log-body-content { white-space: pre-wrap; word-break: break-word; }
+  /* Replay panel inside an opened Log entry: results, the editor and the comparison */
+  .log-body.log-body-tall { max-height: none; }
+  .log-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .btn.armed { background: var(--warning-soft); color: var(--warning); }
+  .replay-result { margin-top: 6px; padding: 6px 8px; border-radius: var(--radius-sm); border-left: 3px solid var(--success); background: var(--surface-sunken); color: var(--ink); font-family: var(--font-ui); font-size: 12px; }
+  .replay-result.changed { border-left-color: var(--warning); }
+  .replay-compare { margin-top: 6px; }
+  .replay-compare summary { cursor: pointer; font-family: var(--font-ui); font-size: 11px; color: var(--ink-secondary); }
+  .replay-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin-top: 4px; }
+  .replay-cols pre { margin: 0; max-height: 320px; overflow: auto; }
+  .replay-del { background: var(--error-soft); color: var(--error); }
+  .replay-ins { background: var(--success-soft); color: var(--success); }
+  .replay-edit { margin-top: 6px; }
+  .replay-editor {
+    width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+    background: var(--surface); color: var(--ink); font-family: var(--font-mono); font-size: 12px; line-height: 1.45; resize: vertical;
+  }
   .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: center; z-index: 100; padding: 20px; }
   .modal-overlay[hidden] { display: none !important; }
   .modal {

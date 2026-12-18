@@ -6,6 +6,28 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 ## [Unreleased]
 
+## [0.0.11] - 2026-12-17
+
+### Added
+
+- **Variables & environments** with in-memory secrets (`src/ui/js/vars.js`): `{{var}}` substitution in URL, headers, and JSON bodies, built-ins `{{$uuid}}` and `{{$timestamp}}`, `\{{literal}}` escaping, undefined-variable send blocking, and secret redaction in Log and cURL ([#20](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/20)).
+- **Collections** (`src/ui/js/collections.js`, `docs/collection.schema.json`): save, keyboard-reorder (`Alt+ArrowUp`/`ArrowDown`), export without secrets (`schemaVersion: 1`), and schema-validated import with newer-version warning ([#21](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/21)).
+- **Collection runner** (`src/ui/js/runner.js`): sequential execution, declarative assertions (`status`, `kind`, `duration_lt`, `path_equals`, `path_contains`), stop-on-first-failure, in-flight cancellation, and JUnit XML export ([#22](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/22)).
+- **Edit & replay** on any logged request: edit the JSON body and send it again, with a fresh JSON-RPC id ([#17](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/17)).
+- A replay now shows its result in the opened Log entry, compared with the original response: status, time change, and the changed lines side by side.
+- An **Include secrets in the next copy** switch next to Copy cURL and Copy PowerShell. Copies use `$MCP_TOKEN` / `$MCP_API_KEY` placeholders unless it is on, and it turns itself off after one copy ([#18](https://github.com/sebastienrousseau/comprehensive-mcp-tester/issues/18)).
+- **Download JUnit** in the Compliance tab, `junit` in the `/compliance` response, and `--junit` in `npm run compliance`.
+
+### Fixed
+
+- The Flow tab drew a normal fallback from `server/discover` to `initialize` as a failure, and marked the later steps as not reached. The refused probe is now drawn as a dashed "refused, fell back" step, and the Mermaid export says the same.
+- Replay compared the request with the response, and the comparison was never shown. It now compares the original response with the replay's.
+- Copy cURL could send the session header twice (`Mcp-Session-Id` and `mcp-session-id`), so the copied command failed with "Session not found". It now carries the live session and protocol version once.
+
+### Security
+
+- The Log stored and showed request headers in full, including `Authorization` and API-key headers, since 0.0.6. Credential headers are now redacted in the Log; Copy cURL still uses placeholders or, when asked, your live credentials.
+
 ## [0.0.10] - 2026-12-16
 
 ### Added
@@ -185,7 +207,8 @@ Releases start at 0.0.1 and each one increments the version by exactly 0.0.1 ([p
 
 - First release: one codebase served as a Cloudflare Worker and a local Node server, with the MCP proxy core, the single-file UI, diagnostics and the health monitor.
 
-[Unreleased]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.10...HEAD
+[Unreleased]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.11...HEAD
+[0.0.11]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.10...v0.0.11
 [0.0.10]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.9...v0.0.10
 [0.0.9]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.8...v0.0.9
 [0.0.8]: https://github.com/sebastienrousseau/comprehensive-mcp-tester/compare/v0.0.7...v0.0.8

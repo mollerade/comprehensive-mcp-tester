@@ -16,7 +16,8 @@ function renderComplianceHead(c) {
   else h += '<button class="btn btn-primary btn-sm" id="complianceRun" data-action="startComplianceCheck">' + (c.result ? 'Run again' : 'Run check') + '</button>';
   if (c.result && !c.running) {
     h += '<button class="btn btn-ghost btn-sm" id="complianceCopy" data-action="copyComplianceMarkdown">Copy Markdown</button>' +
-         '<button class="btn btn-ghost btn-sm" id="complianceJson" data-action="downloadComplianceJson">Download JSON</button>';
+         '<button class="btn btn-ghost btn-sm" id="complianceJson" data-action="downloadComplianceJson">Download JSON</button>' +
+         '<button class="btn btn-ghost btn-sm" id="complianceJunit" data-action="downloadComplianceJunit" title="JUnit XML, one test case per rule, for CI test reports">Download JUnit</button>';
   }
   return h + '</div></div>';
 }

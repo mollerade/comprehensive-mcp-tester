@@ -332,6 +332,7 @@ export function startMockServer(port = 0, host = '127.0.0.1', { maxCalls = 0 } =
         url: base + '/mcp',
         calls: state.calls,
         oauth: state.oauth,
+        sessions: state.sessions,   // clear() to expire every session, as a server restart would
         close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(() => r()); }),
       });
     });
