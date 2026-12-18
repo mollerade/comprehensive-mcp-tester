@@ -26,6 +26,7 @@ beforeEach(async () => {
   await page.evaluate(() => {
     localStorage.clear();
     if (window.state && window.state.connected) window.disconnect();
+    if (window.state) window.state.headers = {};
     if (window.clearLog) window.clearLog();
     if (window.loadVarsStore) window.loadVarsStore();
     if (window.loadCollections) window.loadCollections();
@@ -42,7 +43,7 @@ after(async () => {
 
 test('AC-VARS-01: Substitution everywhere', { skip }, async () => {
   await page.evaluate((base) => {
-    window.setVariable('default', 'name', 'echo', false);
+    window.setVariable('default', 'name', 'list_account_information_apis', false);
     window.setVariable('default', 'env', 'dev', false);
     window.state.headers = { 'X-Env': '{{env}}' };
     window.state.serverUrl = `${base}/mcp`;
@@ -50,10 +51,10 @@ test('AC-VARS-01: Substitution everywhere', { skip }, async () => {
   await page.fill('#urlInput', `${mock.base}/mcp`);
   await page.click('#connectBtn');
   await page.waitForFunction(() => window.state.connected, null, { timeout: 10000 });
-  const r = await page.evaluate(() => window.sendBody({ jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name: '{{name}}', arguments: { message: 'hi' } } }, 'ui'));
+  const r = await page.evaluate(() => window.sendBody({ jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name: '{{name}}', arguments: {} } }, 'ui'));
   assert.equal(r.isErr, false);
   const call = mock.calls.find((c) => c.body?.method === 'tools/call');
-  assert.equal(call.body.params.name, 'echo');
+  assert.equal(call.body.params.name, 'list_account_information_apis');
   assert.equal(call.headers['x-env'], 'dev');
 });
 
