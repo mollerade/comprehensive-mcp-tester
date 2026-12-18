@@ -61,12 +61,12 @@ test('AC-VARS-01: Substitution everywhere', { skip }, async () => {
 test('AC-VARS-02: Undefined variable blocks send', { skip }, async () => {
   await page.fill('#urlInput', `${mock.base}/mcp`);
   await page.click('#connectBtn');
-  await page.waitForFunction(() => window.state.connected, null, { timeout: 10000 });
-  mock.calls.length = 0;
+  await page.waitForFunction(() => window.state.connected && window.state.tools.length > 0 && window.state.prompts.length > 0, null, { timeout: 10000 });
+  const before = mock.calls.length;
   const res = await page.evaluate(() => window.sendBody({ jsonrpc: '2.0', id: 11, method: 'tools/call', params: { name: '{{missing}}' } }, 'ui'));
   assert.equal(res.blocked, true);
   assert.match(res.data.error.message, /missing/);
-  assert.equal(mock.calls.length, 0);
+  assert.equal(mock.calls.length, before);
 });
 
 test('AC-VARS-04: Secrets stay in memory', { skip }, async () => {
