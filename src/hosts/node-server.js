@@ -20,10 +20,10 @@
  *   - requires Content-Type: application/json (forces a CORS preflight, which it never grants)
  */
 import http from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
-import { readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { proxyMcp, parseAllowedOrigins } from '../core/proxy.js';
@@ -32,20 +32,39 @@ import { parseConfig, describeConfig, CONFIG_VARS } from '../core/config.js';
 import { clientMetadataDocument } from '../core/oauth-client.js';
 import { contentSecurityPolicy, baseHeaders } from '../core/security-headers.js';
 import { matchRoute } from '../core/routes.js';
-import { assembleHtml, scriptHashes } from '../ui/assemble.js';
 
-const APP_VERSION = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'package.json'), 'utf8')).version;
+const ROOT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const APP_VERSION = JSON.parse(readFileSync(join(ROOT_DIR, 'package.json'), 'utf8')).version;
+const UI_ASSEMBLE_PATH = join(ROOT_DIR, 'src', 'ui', 'assemble.js');
+const uiModule = existsSync(UI_ASSEMBLE_PATH) ? await import('../ui/assemble.js') : null;
 const DEV_MODE = process.env.npm_lifecycle_event === 'dev' || process.env.NODE_ENV === 'development';
 let cachedHtml = null;
 let cachedGzip = null;
 let cachedCsp = null;
 
+function fallbackScriptHashes(html) {
+  const hashes = [];
+  const lower = html.toLowerCase();
+  let pos = 0;
+  while (pos < lower.length) {
+    const start = lower.indexOf('<script>', pos);
+    if (start === -1) break;
+    const bodyStart = start + 8;
+    const end = lower.indexOf('</script>', bodyStart);
+    if (end === -1) break;
+    hashes.push(createHash('sha256').update(html.slice(bodyStart, end), 'utf8').digest('base64'));
+    pos = end + 9;
+  }
+  return hashes;
+}
+
 function pagePayload() {
   if (DEV_MODE || !cachedHtml) {
-    const html = assembleHtml();
+    const html = uiModule ? uiModule.assembleHtml() : readFileSync(join(ROOT_DIR, 'dist', 'index.html'), 'utf8');
+    const hashes = uiModule ? uiModule.scriptHashes(html) : fallbackScriptHashes(html);
     cachedHtml = Buffer.from(html, 'utf8');
     cachedGzip = gzipSync(cachedHtml);
-    cachedCsp = contentSecurityPolicy(scriptHashes(html));
+    cachedCsp = contentSecurityPolicy(hashes);
   }
   return { raw: cachedHtml, gzip: cachedGzip, csp: cachedCsp };
 }
